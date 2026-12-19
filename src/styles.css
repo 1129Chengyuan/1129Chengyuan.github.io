@@ -36,7 +36,10 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
 .wrap { position: relative; max-width: 1280px; width: 100%; margin: 0 auto; }
 
 /* the island gallery (sized to fit under the header + intro on a laptop) */
-.stage { position: relative; height: clamp(520px, calc(100vh - 150px), 820px); }
+/* three rows (experience, projects, education); a focused island needs only one screen */
+.stage { position: relative; height: clamp(720px, calc(135vh - 150px), 1120px); }
+.stage.focused { height: clamp(520px, calc(100vh - 150px), 820px); }
+.stage { scroll-margin-top: 64px; }
 .gallery { position: absolute; inset: 0; }
 .gallery-canvas { position: absolute !important; inset: 0; }
 .labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -51,6 +54,7 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
 .ilabel .rule { width: 32px; height: 2px; margin-top: 7px; opacity: 0.55; transition: width 0.2s ease-out, opacity 0.2s ease-out; }
 .ilabel.experience .rule { background: var(--exp); }
 .ilabel.projects .rule { background: var(--proj); }
+.ilabel.education .rule { background: var(--edu); }
 .ilabel:hover .rule, .ilabel.hot .rule, .ilabel:focus-visible .rule { width: 100%; opacity: 1; }
 .ilabel.gone { opacity: 0; pointer-events: none; }
 .fallback { list-style: none; display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; padding: 40px 32px; }
@@ -130,7 +134,7 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
   .site-head .inner { padding: 10px 16px; }
   .site-head nav a { padding: 5px 9px; font-size: 13px; }
   .intro { padding: 14px 16px 0; }
-  .stage { height: min(96vh, 190vw); }
+  .stage { height: min(128vh, 250vw); }
   .stage.focused { height: 52vh; }
   .ilabel .t { font-size: 13px; }
   .ilabel .s, .ilabel .full { display: none; }

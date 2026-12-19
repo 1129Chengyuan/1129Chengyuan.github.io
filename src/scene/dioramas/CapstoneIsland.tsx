@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, TubeGeometry, Vector3 } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute } from 'three';
 import { Boulder, Box, BoxInstances, Cyl, prismGeometry, useDisposable, type Pt, type Vec3 } from '../islandHelpers';
 import { createGlowTexture, hash } from '../textures';
 
@@ -10,7 +10,7 @@ import { createGlowTexture, hash } from '../textures';
  * lit windows; the roof is a parapeted deck with rooftop plant. Around its
  * foot a pale plaza with grass beds, egg-shaped trees, street lamps and a few
  * people; a slate road with one car runs along the right edge. Under the cap,
- * banded earth tapers to a point, studded with stones, roots hanging below.
+ * a shallow band of layered earth tapers in, studded with stones.
  */
 
 /* ---------------- the island ---------------- */
@@ -48,12 +48,12 @@ const CAP_EDGE = '#5E6A7C';
 
 /* earth bands: [depth below the cap, scale at the band's bottom, colour] */
 const BANDS: [number, number, string][] = [
-  [0.55, 0.97, '#A67B6A'],
-  [0.1, 0.95, '#7E5949'],
-  [0.6, 0.8, '#986F5F'],
-  [0.1, 0.77, '#755141'],
-  [0.7, 0.4, '#8B6353'],
-  [0.55, 0.05, '#6F4C3E'],
+  [0.26, 0.96, '#A67B6A'],
+  [0.06, 0.94, '#7E5949'],
+  [0.26, 0.76, '#986F5F'],
+  [0.06, 0.72, '#755141'],
+  [0.22, 0.42, '#8B6353'],
+  [0.14, 0.14, '#6F4C3E'],
 ];
 
 function Solid({ geo, color, rough = 0.9 }: { geo: BufferGeometry; color: string; rough?: number }) {
@@ -95,7 +95,6 @@ function Earth() {
         <Solid key={i} geo={g} color={BANDS[i][2]} />
       ))}
       <Stones />
-      <Roots />
     </group>
   );
 }
@@ -117,8 +116,8 @@ function Stones() {
   const stones = useMemo(() => {
     const out: { pos: Vec3; r: number; seed: number }[] = [];
     const rings = [
-      { y: -CAP_T - 0.6, n: 12 },
-      { y: -CAP_T - 1.3, n: 10 },
+      { y: -CAP_T - 0.29, n: 12 },
+      { y: -CAP_T - 0.61, n: 10 },
     ];
     rings.forEach(({ y, n }, ri) => {
       for (let i = 0; i < n; i++) {
@@ -127,7 +126,7 @@ function Stones() {
         // the octagon's radius at angle a (between the half-width and the corner cut)
         const ca = Math.abs(Math.cos(a)) + Math.abs(Math.sin(a));
         const r = (HALF * 0.97 * earthScaleAt(y) * Math.min(1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), (2 * HALF - CHAMFER) / HALF / ca)) * 0.985;
-        out.push({ pos: [Math.sin(a) * r, y + (hash(seed * 3) - 0.5) * 0.08, Math.cos(a) * r], r: 0.09 + hash(seed * 7) * 0.05, seed });
+        out.push({ pos: [Math.sin(a) * r, y + (hash(seed * 3) - 0.5) * 0.08, Math.cos(a) * r], r: 0.07 + hash(seed * 7) * 0.04, seed });
       }
     });
     return out;
@@ -136,73 +135,6 @@ function Stones() {
     <group>
       {stones.map((s) => (
         <Boulder key={s.seed} pos={s.pos} r={s.r} seed={s.seed + 3} color={s.seed % 3 ? '#B5B1AC' : '#A29E99'} squash={0.65} />
-      ))}
-    </group>
-  );
-}
-
-/** One wandering root: a tapered tube from a point on the earth down into the air, with a side branch. */
-function Root({ from, seed, len }: { from: Vec3; seed: number; len: number }) {
-  const geo = useDisposable(() => {
-    const pts: Vector3[] = [];
-    const out = new Vector3(from[0], 0, from[2]).normalize();
-    let p = new Vector3(...from);
-    for (let i = 0; i <= 5; i++) {
-      pts.push(p.clone());
-      p = p.clone().add(new Vector3(out.x * 0.04 + (hash(seed + i * 1.7) - 0.5) * 0.12, -len / 5, out.z * 0.04 + (hash(seed + i * 2.3) - 0.5) * 0.12));
-    }
-    const main = new TubeGeometry(new CatmullRomCurve3(pts), 24, 0.024, 5, false);
-    taper(main, 24, 5);
-    const b0 = pts[2];
-    const bpts = [b0, b0.clone().add(new Vector3(0.1 * Math.sign(hash(seed) - 0.5), -0.12, 0.05)), b0.clone().add(new Vector3(0.15 * Math.sign(hash(seed) - 0.5), -0.3, 0.1))];
-    const branch = new TubeGeometry(new CatmullRomCurve3(bpts), 10, 0.013, 4, false);
-    taper(branch, 10, 4);
-    return { main, branch, dispose: () => (main.dispose(), branch.dispose()) };
-  }, [from, seed, len]);
-  return (
-    <group>
-      {[geo.main, geo.branch].map((g, i) => (
-        <mesh key={i} geometry={g} castShadow>
-          <meshStandardMaterial color="#5A3B2C" roughness={0.9} flatShading />
-        </mesh>
-      ))}
-    </group>
-  );
-}
-
-/** Shrink a tube's rings toward its tip. */
-function taper(g: TubeGeometry, segs: number, radial: number) {
-  const p = g.attributes.position;
-  const path = g.parameters.path;
-  const c = new Vector3();
-  for (let i = 0; i <= segs; i++) {
-    path.getPointAt(i / segs, c);
-    const k = 1 - (i / segs) * 0.85;
-    for (let j = 0; j <= radial; j++) {
-      const idx = i * (radial + 1) + j;
-      p.setXYZ(idx, c.x + (p.getX(idx) - c.x) * k, c.y + (p.getY(idx) - c.y) * k, c.z + (p.getZ(idx) - c.z) * k);
-    }
-  }
-  g.computeVertexNormals();
-}
-
-function Roots() {
-  const roots = useMemo(() => {
-    const out: { from: Vec3; seed: number; len: number }[] = [];
-    const y = -CAP_T - 1.7;
-    const n = 9;
-    for (let i = 0; i < n; i++) {
-      const a = ((i + 0.5 + (hash(i * 5.3) - 0.5) * 0.5) / n) * Math.PI * 2;
-      const yy = y + (hash(i * 2.1) - 0.3) * 0.3;
-      const r = HALF * 0.9 * earthScaleAt(yy);
-      out.push({ from: [Math.sin(a) * r, yy, Math.cos(a) * r], seed: i * 13 + 1, len: 0.6 + hash(i * 7.7) * 0.5 });
-    }
-    return out;
-  }, []);
-  return (
-    <group>
-      {roots.map((r) => (
-        <Root key={r.seed} {...r} />
       ))}
     </group>
   );

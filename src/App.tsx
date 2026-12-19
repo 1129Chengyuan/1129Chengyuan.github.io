@@ -6,15 +6,12 @@ import { PROFILE, RESUME, SECTION_LABEL, type ResumeEntry } from './data/resume'
 /*
  * The home page, in the site's warm-cream style: the shared header, a
  * one-line intro with the List view toggle, the island gallery (experience
- * row, projects row), a Georgia Tech → TA tree, the read-more row and the
- * footer. Clicking an island (or its label, or a list row) focuses it: the
- * island revolves on the right and its detail panel opens on the left. The
- * education strip opens the same panel as a card over the page.
+ * row, projects row, Georgia Tech under Education), the read-more row and
+ * the footer. Clicking an island (or its label, or a list row) focuses it:
+ * the island revolves on the right and its detail panel opens on the left.
  */
 
 type Id = ResumeEntry['id'];
-
-const GT = RESUME.find((e) => e.id === 'gt')!;
 
 function hasWebGL(): boolean {
   try {
@@ -128,30 +125,6 @@ function DetailPanel({ e, onBack, mode }: { e: ResumeEntry; onBack: () => void; 
   );
 }
 
-/** Georgia Tech as a parent node, the TA role branching beneath it; opens the education card. */
-function EducationTree({ onOpen }: { onOpen: () => void }) {
-  return (
-    <section className="edu" aria-labelledby="edu-caption">
-      <p className="section-caption" id="edu-caption">
-        Education
-      </p>
-      <button type="button" className="edu-tree" onClick={onOpen}>
-        <span className="node parent">
-          <b>Georgia Institute of Technology</b>
-          <small>BS Computer Science · 4.0 GPA · Expected May 2028</small>
-        </span>
-        <span className="node child">
-          <b>Undergraduate TA</b>
-          <small>CS 4400 Database Systems (450+ students) · CS 1331 OOP</small>
-        </span>
-        <span className="edu-more">
-          Details <span aria-hidden="true">→</span>
-        </span>
-      </button>
-    </section>
-  );
-}
-
 function ListView({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (id: Id) => void }) {
   return (
     <section className={'list' + (open ? ' open' : '')} aria-label="All roles and projects" aria-hidden={!open}>
@@ -184,31 +157,26 @@ export default function App() {
   const narrow = useMedia('(max-width: 640px)');
   const [focusId, setFocusId] = useState<IslandId | null>(null);
   const [hoverId, setHoverId] = useState<IslandId | null>(null);
-  const [eduOpen, setEduOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
 
   const open = useCallback((id: Id) => {
     setHoverId(null);
-    if (id === 'gt') {
-      setEduOpen(true);
-      return;
-    }
     setFocusId(id);
-    stage.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    // after the stage shrinks to its focused height, bring its top in under the header
+    requestAnimationFrame(() => stage.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }, []);
   const back = useCallback(() => setFocusId(null), []);
 
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key !== 'Escape') return;
-      if (eduOpen) setEduOpen(false);
-      else if (listOpen) setListOpen(false);
+      if (listOpen) setListOpen(false);
       else setFocusId(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [listOpen, eduOpen]);
+  }, [listOpen]);
 
   const focused = focusId ? RESUME.find((e) => e.id === focusId)! : null;
 
@@ -252,7 +220,6 @@ export default function App() {
           )
         )}
         {focused && (!wide || !webgl) && <DetailPanel e={focused} onBack={back} mode="inline" />}
-        <EducationTree onOpen={() => setEduOpen(true)} />
         <nav className="sources" aria-label="Read more">
           <a href="./projects/index.html">
             <b>Case studies</b>
@@ -269,11 +236,6 @@ export default function App() {
         </nav>
       </main>
       <SiteFooter />
-      {eduOpen && (
-        <div className="modal-backdrop" onClick={(ev) => ev.target === ev.currentTarget && setEduOpen(false)}>
-          <DetailPanel e={GT} onBack={() => setEduOpen(false)} mode="modal" />
-        </div>
-      )}
       <ListView
         open={listOpen}
         onClose={() => setListOpen(false)}

@@ -21,8 +21,7 @@ Two parts:
 The site's warm-cream style on `#F4EFE6`: quiet tonal surfaces (`#EBE5D9`,
 8px corners, no black outlines) so the 3D islands carry the visual weight.
 Top to bottom: the header (Home · About · Resume), a one-line intro with a
-**List view** toggle, the island gallery, an EDUCATION tree (Georgia Tech,
-with the TA role branching beneath it on an L-bracket; opens the `gt` card), three
+**List view** toggle, the island gallery (Georgia Tech included), three
 read-more links, the footer. **100% procedural** islands (three.js geometry
 + `CanvasTexture`s; no `.glb` or image files). Without WebGL the gallery is a
 row of labels.
@@ -34,23 +33,24 @@ row of labels.
   panel; `tags` are its stack line there (coursework for Georgia Tech). Wrap
   key numbers in `**double asterisks**` to bold them. Skills appear only
   inside the detail panels, not on the page.
-- `src/App.tsx` — the page: header, intro, stage, detail panel
-  (`← Back to overview`, or Esc), the education tree (opens the `gt` entry as
-  a card), read-more row, footer, list view.
+- `src/App.tsx` — the page: header, intro, stage (three rows tall; one
+  screen while an island is focused), detail panel (`← Back to overview`,
+  or Esc), read-more row, footer, list view.
 - `src/components/Gallery.tsx` — the canvas (transparent, over the cream).
-  Islands are grouped by category, one row per category: experience (3)
-  then projects (2), each row centred, each category captioned above its
-  first row; Georgia Tech has no island (it is the education tree). Labels
+  Islands are grouped by category, one row per category: experience (3),
+  projects (2), then education (Georgia Tech), each row centred, each
+  category captioned above its first row. Labels
   are plain text (title, subtitle) over a short 2px rule in the category
-  colour (indigo experience, blue projects) that widens on hover. Category
+  colour (indigo experience, blue projects, ink education) that widens on hover. Category
   captions share the page's left margin; only their height follows the rows. Daylight studio lights (local
   light panels, not drei's CDN presets) and a soft contact shadow per
   island. Clicking an island focuses it: the camera eases in, the others
-  sink away, and it revolves right of the panel. No orbit controls, so page
-  scrolling is never caught. Labels and captions are plain DOM positioned
+  sink away, and it revolves right of the panel; dragging turns it (sideways
+  spins with momentum, vertical tilts a little; on touch only sideways, so
+  the page still scrolls) and the slow turn resumes after a pause. No orbit
+  controls, so page scrolling is never caught. Labels and captions are plain DOM positioned
   each frame by projecting points from the scene (not drei `Html`, which
   raced React's commit when mounted inside the canvas).
-- `src/scene/dioramas/GeorgiaTechIsland.tsx` is kept but not shown.
 - `src/scene/islandHelpers.tsx` — the shared low-poly language: `rim` +
   `prismGeometry`/`Prism` (irregular faceted solids, wedges, rings with
   holes), `IslandBase` (cap on a tapered skirt with embedded boulders),

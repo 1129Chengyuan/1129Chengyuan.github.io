@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ComponentType, type MutableRefObject, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ComponentType, type MutableRefObject, type ReactNode } from 'react';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
 import { Vector3, type Group, type Mesh, type MeshBasicMaterial, type PerspectiveCamera } from 'three';
@@ -9,11 +9,12 @@ import { DeltaIsland } from '../scene/dioramas/DeltaIsland';
 import { GfsIsland } from '../scene/dioramas/GfsIsland';
 import { SmallDbIsland } from '../scene/dioramas/SmallDbIsland';
 import { KalshiIsland } from '../scene/dioramas/KalshiIsland';
+import { GeorgiaTechIsland } from '../scene/dioramas/GeorgiaTechIsland';
 
 /*
  * The island gallery: one transparent canvas over the cream page, one floating
- * island per role and project, grouped by category: experience on the first
- * row, projects centred beneath it (each row centred, so two islands never
+ * island per role, project and school, grouped by category: experience on the
+ * first row, projects centred beneath it, Georgia Tech alone under Education (each row centred, so two islands never
  * leave an empty third slot). Each island has a soft contact shadow and a
  * plain-text label (title, subtitle, and a short category-coloured rule that
  * widens on hover); each category has a small
@@ -25,7 +26,7 @@ import { KalshiIsland } from '../scene/dioramas/KalshiIsland';
  * refs (no React state per frame).
  */
 
-export type IslandId = Exclude<ResumeEntry['id'], 'gt'>;
+export type IslandId = ResumeEntry['id'];
 
 const ISLANDS: Record<IslandId, ComponentType> = {
   capstone: CapstoneIsland,
@@ -33,16 +34,15 @@ const ISLANDS: Record<IslandId, ComponentType> = {
   gfs: GfsIsland,
   smalldb: SmallDbIsland,
   kalshi: KalshiIsland,
+  gt: GeorgiaTechIsland,
 };
 
-/** The entries shown as islands (education is the strip below the gallery). */
+/** The entries shown as islands: every resume entry, Georgia Tech included. */
 export const ISLAND_ENTRIES = RESUME.filter((e): e is ResumeEntry & { id: IslandId } => e.id in ISLANDS);
-const SECTIONS: Section[] = ['experience', 'projects'];
+const SECTIONS: Section[] = ['experience', 'projects', 'education'];
 
 /* the Capstone tower is much taller than the rest */
 const FIT: Partial<Record<IslandId, number>> = { capstone: 0.8 };
-/* …and its earth hangs much deeper: lift it in its slot (island units) so its roots clear the label */
-const RAISE: Partial<Record<IslandId, number>> = { capstone: 1.25 };
 const GALLERY_SCALE = 0.78;
 /* the islands were built to face the +x/+z diagonal; turn that side to the camera */
 const FACE = -Math.PI / 4;
@@ -180,6 +180,89 @@ function nearestAngle(from: number, to: number) {
   return to + Math.round((from - to) / tau) * tau;
 }
 
+/*
+ * Drag to turn the focused island: sideways drags spin it (with a little
+ * momentum when let go), vertical drags tilt it within a small range. The
+ * slow automatic turn resumes a moment after the last drag. On touch, only
+ * sideways drags are taken (touch-action: pan-y), so the page still scrolls.
+ */
+interface Drag {
+  on: boolean;
+  /** spin to apply this frame, radians */
+  yaw: number;
+  /** spin velocity after release, radians / second */
+  vel: number;
+  pitch: number;
+  /** clock time of the last drag movement */
+  at: number;
+}
+const DRAG_YAW = 0.009;
+const DRAG_PITCH = 0.004;
+const MAX_PITCH = 0.35;
+const AUTO_RESUME = 1.6;
+
+function DragTurn({ drag, enabled }: { drag: MutableRefObject<Drag>; enabled: boolean }) {
+  const el = useThree((s) => s.gl.domElement);
+  const clock = useThree((s) => s.clock);
+  useEffect(() => {
+    el.style.cursor = enabled ? 'grab' : '';
+    el.style.touchAction = enabled ? 'pan-y' : '';
+    if (!enabled) return;
+    let x = 0;
+    let y = 0;
+    let t = 0;
+    const down = (ev: PointerEvent) => {
+      if (ev.button !== 0) return;
+      drag.current.on = true;
+      drag.current.vel = 0;
+      x = ev.clientX;
+      y = ev.clientY;
+      t = performance.now();
+      el.setPointerCapture(ev.pointerId);
+      el.style.cursor = 'grabbing';
+    };
+    const move = (ev: PointerEvent) => {
+      const d = drag.current;
+      if (!d.on) return;
+      const dx = ev.clientX - x;
+      const dy = ev.clientY - y;
+      const now = performance.now();
+      const dt = Math.max(1, now - t) / 1000;
+      d.yaw += dx * DRAG_YAW;
+      d.vel = (dx * DRAG_YAW) / dt;
+      if (ev.pointerType !== 'touch') d.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, d.pitch + dy * DRAG_PITCH));
+      d.at = clock.elapsedTime;
+      x = ev.clientX;
+      y = ev.clientY;
+      t = now;
+    };
+    const up = (ev: PointerEvent) => {
+      const d = drag.current;
+      if (!d.on) return;
+      d.on = false;
+      // a pause before letting go means no fling
+      if (performance.now() - t > 80) d.vel = 0;
+      d.at = clock.elapsedTime;
+      if (el.hasPointerCapture(ev.pointerId)) el.releasePointerCapture(ev.pointerId);
+      el.style.cursor = 'grab';
+    };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    return () => {
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      drag.current.on = false;
+      el.style.cursor = '';
+      el.style.touchAction = '';
+    };
+  }, [el, clock, enabled, drag]);
+  return null;
+}
+
 function GalleryIsland({
   entry,
   index,
@@ -188,10 +271,12 @@ function GalleryIsland({
   hidden,
   lifted,
   labels,
+  drag,
   onHover,
   onFocus,
   children,
 }: {
+  drag: MutableRefObject<Drag>;
   entry: ResumeEntry & { id: IslandId };
   index: number;
   slot: Vector3;
@@ -206,6 +291,7 @@ function GalleryIsland({
   const anchor = useMemo(() => new Vector3(), []);
   const outer = useRef<Group>(null);
   const spin = useRef<Group>(null);
+  const tilt = useRef<Group>(null);
   const body = useRef<Group>(null);
   const shadow = useRef<Mesh>(null);
   const fit = FIT[entry.id] ?? 1;
@@ -229,8 +315,21 @@ function GalleryIsland({
     const yGoal = hidden ? -1.4 : bob + (lifted ? 0.2 : 0);
     b.position.y += (yGoal - b.position.y) * k;
 
-    if (focused) s.rotation.y += dt * 0.28;
-    else s.rotation.y += (nearestAngle(s.rotation.y, FACE) - s.rotation.y) * k;
+    const d = drag.current;
+    if (focused) {
+      // drag, then momentum, then (after a pause) the slow automatic turn
+      s.rotation.y += d.yaw;
+      d.yaw = 0;
+      if (!d.on) {
+        s.rotation.y += d.vel * Math.min(dt, 0.1);
+        d.vel *= Math.exp(-3 * Math.min(dt, 0.1));
+        if (clock.elapsedTime - d.at > AUTO_RESUME) s.rotation.y += dt * 0.28;
+      }
+      if (tilt.current) tilt.current.rotation.x += (d.pitch - tilt.current.rotation.x) * k;
+    } else {
+      s.rotation.y += (nearestAngle(s.rotation.y, FACE) - s.rotation.y) * k;
+      if (tilt.current) tilt.current.rotation.x += (0 - tilt.current.rotation.x) * k;
+    }
 
     // the contact shadow: below the island, fainter and wider as it floats higher
     const sh = shadow.current;
@@ -273,8 +372,10 @@ function GalleryIsland({
         <meshBasicMaterial map={glow} color="#6B5A42" transparent depthWrite={false} toneMapped={false} />
       </mesh>
       <group ref={body} onPointerOver={over} onPointerOut={out} onClick={click}>
-        <group ref={spin} rotation-y={FACE}>
-          <group position-y={RAISE[entry.id] ?? 0}>{children}</group>
+        <group ref={tilt}>
+          <group ref={spin} rotation-y={FACE}>
+            {children}
+          </group>
         </group>
       </group>
     </group>
@@ -326,6 +427,11 @@ export function Gallery({ cols, focusId, hoverId, offsetFocus, onHover, onFocus 
   const layout = useMemo(() => layoutFor(cols), [cols]);
   const labels: Refs<IslandId> = useRef({});
   const captions: Refs<string> = useRef({});
+  const drag = useRef<Drag>({ on: false, yaw: 0, vel: 0, pitch: 0, at: -10 });
+  // a new focus starts level and still
+  useEffect(() => {
+    drag.current = { on: false, yaw: 0, vel: 0, pitch: 0, at: -10 };
+  }, [focusId]);
   return (
     <div className={'gallery' + (focusId ? ' focusing' : '')}>
       <Canvas
@@ -338,6 +444,7 @@ export function Gallery({ cols, focusId, hoverId, offsetFocus, onHover, onFocus 
       >
         <CameraRig layout={layout} focusId={focusId} offsetFocus={offsetFocus} captions={captions} />
         <Lights />
+        <DragTurn drag={drag} enabled={focusId !== null} />
         {ISLAND_ENTRIES.map((e, i) => {
           const Island = ISLANDS[e.id];
           return (
@@ -350,6 +457,7 @@ export function Gallery({ cols, focusId, hoverId, offsetFocus, onHover, onFocus 
               hidden={focusId !== null && focusId !== e.id}
               lifted={focusId === null && hoverId === e.id}
               labels={labels}
+              drag={drag}
               onHover={onHover}
               onFocus={onFocus}
             >
