@@ -18,34 +18,39 @@ Two parts:
 
 ## The home page (`src/`)
 
-The site's original warm-cream style (Inter + JetBrains Mono, hairline
-boxes, purple role / blue project pills) on `#F4EFE6`: the shared header
-(Home · About · Resume), a one-line intro with a **List view** toggle, the
-four-group skill matrix, and a gallery of six hand-built low-poly floating
-islands, one per resume entry. **100% procedural** (three.js geometry +
-`CanvasTexture`s; no `.glb` or image files). Without WebGL the gallery is a
-row of pills.
+The site's warm-cream style on `#F4EFE6`: quiet tonal surfaces (`#EBE5D9`,
+8px corners, no black outlines) so the 3D islands carry the visual weight.
+Top to bottom: the header (Home · About · Resume), a one-line intro with a
+**List view** toggle, the island gallery, an EDUCATION tree (Georgia Tech,
+with the TA role branching beneath it on an L-bracket; opens the `gt` card), three
+read-more links, the footer. **100% procedural** islands (three.js geometry
++ `CanvasTexture`s; no `.glb` or image files). Without WebGL the gallery is a
+row of labels.
 
 - `src/data/resume.ts` — **`RESUME`** (ordered: Capstone, Delta, GFS,
   SmallDB, Kalshi, Georgia Tech) and **`PROFILE`**. Per entry: `id` picks its
-  island; `label` (+ `blurb` for roles) is its pill, `short` the pill on
-  phones; `metrics` (or `focus`, for roles not started) head its detail
-  panel. Wrap key numbers in `**double asterisks**` to bold them.
-- `src/data/skills.ts` — the skill matrix (`SKILL_GROUPS`, the same four
-  groups as `SKILLS` in `public/assets/site.js`) and `ENTRY_SKILLS`, which
-  islands use which skill. Hovering a skill lifts its islands and dims the
-  rest; hovering or opening an island lights its skills. Unused skills are
-  dashed.
-- `src/App.tsx` — the page: header, intro, skill matrix, stage, detail panel
-  (`← Back to overview`, or Esc), read-more row, footer, list view.
-- `src/components/Gallery.tsx` — the canvas (transparent, over the cream):
-  islands on a 3 × 2 grid (2 × 3 under 640 px), each with a soft contact
-  shadow; daylight studio lights (local light panels, not drei's CDN
-  presets). Clicking an island focuses it: the camera eases in, the others
+  island; `label` + `blurb` are its label under the island (`short` on
+  phones); `metrics` (or `focus`, for roles not started) head its detail
+  panel; `tags` are its stack line there (coursework for Georgia Tech). Wrap
+  key numbers in `**double asterisks**` to bold them. Skills appear only
+  inside the detail panels, not on the page.
+- `src/App.tsx` — the page: header, intro, stage, detail panel
+  (`← Back to overview`, or Esc), the education tree (opens the `gt` entry as
+  a card), read-more row, footer, list view.
+- `src/components/Gallery.tsx` — the canvas (transparent, over the cream).
+  Islands are grouped by category, one row per category: experience (3)
+  then projects (2), each row centred, each category captioned above its
+  first row; Georgia Tech has no island (it is the education tree). Labels
+  are plain text (title, subtitle) over a short 2px rule in the category
+  colour (indigo experience, blue projects) that widens on hover. Category
+  captions share the page's left margin; only their height follows the rows. Daylight studio lights (local
+  light panels, not drei's CDN presets) and a soft contact shadow per
+  island. Clicking an island focuses it: the camera eases in, the others
   sink away, and it revolves right of the panel. No orbit controls, so page
-  scrolling is never caught. Label pills are plain DOM buttons positioned each
-  frame by projecting a point under each island (not drei `Html`, which
+  scrolling is never caught. Labels and captions are plain DOM positioned
+  each frame by projecting points from the scene (not drei `Html`, which
   raced React's commit when mounted inside the canvas).
+- `src/scene/dioramas/GeorgiaTechIsland.tsx` is kept but not shown.
 - `src/scene/islandHelpers.tsx` — the shared low-poly language: `rim` +
   `prismGeometry`/`Prism` (irregular faceted solids, wedges, rings with
   holes), `IslandBase` (cap on a tapered skirt with embedded boulders),

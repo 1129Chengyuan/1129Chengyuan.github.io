@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Gallery } from './components/Gallery';
+import { Gallery, ISLAND_ENTRIES, type IslandId } from './components/Gallery';
 import { RichText } from './components/RichText';
 import { PROFILE, RESUME, SECTION_LABEL, type ResumeEntry } from './data/resume';
-import { ENTRY_SKILLS, SKILL_GROUPS, USED_SKILLS, entriesUsing } from './data/skills';
 
 /*
- * The home page, in the site's original warm-cream style: the shared header,
- * a one-line intro with the List view toggle, the four-group skill matrix,
- * and the island gallery. Clicking an island (or its pill, or a list row)
- * focuses it: the island revolves on the right and its detail panel opens on
- * the left, with a way back to the overview.
+ * The home page, in the site's warm-cream style: the shared header, a
+ * one-line intro with the List view toggle, the island gallery (experience
+ * row, projects row), a Georgia Tech → TA tree, the read-more row and the
+ * footer. Clicking an island (or its label, or a list row) focuses it: the
+ * island revolves on the right and its detail panel opens on the left. The
+ * education strip opens the same panel as a card over the page.
  */
 
 type Id = ResumeEntry['id'];
+
+const GT = RESUME.find((e) => e.id === 'gt')!;
 
 function hasWebGL(): boolean {
   try {
@@ -48,7 +50,7 @@ function SiteHeader() {
             Home
           </a>
           <a href="./about.html">About</a>
-          <a className="pill-link" href={PROFILE.resumePdf} target="_blank" rel="noopener">
+          <a href={PROFILE.resumePdf} target="_blank" rel="noopener">
             Resume
           </a>
         </nav>
@@ -75,48 +77,17 @@ function SiteFooter() {
   );
 }
 
-function SkillMatrix({
-  lit,
-  focusing,
-  onSkill,
-}: {
-  lit: Set<string>;
-  focusing: boolean;
-  onSkill: (s: string | null) => void;
-}) {
-  return (
-    <div className={'skills' + (focusing ? ' focus' : '')} aria-label="Skills">
-      {SKILL_GROUPS.map((g) => (
-        <div className="group" key={g.group}>
-          <div className="gname">{g.group}</div>
-          <div className="box">
-            {g.items.map((s) => (
-              <span
-                key={s}
-                className={'skill' + (lit.has(s) ? ' on' : '') + (USED_SKILLS.has(s) ? '' : ' solo')}
-                onPointerEnter={() => onSkill(s)}
-                onPointerLeave={() => onSkill(null)}
-              >
-                {s}
-              </span>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function DetailPanel({ e, onBack, overlay }: { e: ResumeEntry; onBack: () => void; overlay: boolean }) {
+function DetailPanel({ e, onBack, mode }: { e: ResumeEntry; onBack: () => void; mode: 'overlay' | 'inline' | 'modal' }) {
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => back.current?.focus({ preventScroll: true }), [e.id]);
   return (
-    <aside className={'panel' + (overlay ? ' overlay' : '')} aria-label={e.title} key={e.id}>
+    <aside className={'panel ' + mode} aria-label={e.title} role={mode === 'modal' ? 'dialog' : undefined} aria-modal={mode === 'modal' || undefined}>
       <button type="button" className="back" ref={back} onClick={onBack}>
-        ← Back to overview
+        {mode === 'modal' ? '× Close' : '← Back to overview'}
       </button>
       <p className="cat">
-        <span className={`ty ty-${e.section}`}>{SECTION_LABEL[e.section]}</span>
+        <i className={`dot ${e.section}`} aria-hidden="true" />
+        {SECTION_LABEL[e.section]}
         {e.isUpcoming && <span className="upcoming">Upcoming</span>}
       </p>
       <h2>{e.title}</h2>
@@ -140,11 +111,10 @@ function DetailPanel({ e, onBack, overlay }: { e: ResumeEntry; onBack: () => voi
           </li>
         ))}
       </ul>
-      <div className="tags">
-        {e.tags.map((t) => (
-          <span key={t}>{t}</span>
-        ))}
-      </div>
+      <p className="stack">
+        <span>{e.section === 'education' ? 'Coursework' : 'Stack'}</span>
+        {e.tags.join(' · ')}
+      </p>
       {e.links && (
         <div className="actions">
           {e.links.map((l, i) => (
@@ -155,6 +125,30 @@ function DetailPanel({ e, onBack, overlay }: { e: ResumeEntry; onBack: () => voi
         </div>
       )}
     </aside>
+  );
+}
+
+/** Georgia Tech as a parent node, the TA role branching beneath it; opens the education card. */
+function EducationTree({ onOpen }: { onOpen: () => void }) {
+  return (
+    <section className="edu" aria-labelledby="edu-caption">
+      <p className="section-caption" id="edu-caption">
+        Education
+      </p>
+      <button type="button" className="edu-tree" onClick={onOpen}>
+        <span className="node parent">
+          <b>Georgia Institute of Technology</b>
+          <small>BS Computer Science · 4.0 GPA · Expected May 2028</small>
+        </span>
+        <span className="node child">
+          <b>Undergraduate TA</b>
+          <small>CS 4400 Database Systems (450+ students) · CS 1331 OOP</small>
+        </span>
+        <span className="edu-more">
+          Details <span aria-hidden="true">→</span>
+        </span>
+      </button>
+    </section>
   );
 }
 
@@ -188,22 +182,18 @@ export default function App() {
   const webgl = useMemo(hasWebGL, []);
   const wide = useMedia('(min-width: 860px)');
   const narrow = useMedia('(max-width: 640px)');
-  const [focusId, setFocusId] = useState<Id | null>(null);
-  const [hoverId, setHoverId] = useState<Id | null>(null);
-  const [skill, setSkill] = useState<string | null>(null);
+  const [focusId, setFocusId] = useState<IslandId | null>(null);
+  const [hoverId, setHoverId] = useState<IslandId | null>(null);
+  const [eduOpen, setEduOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
 
-  const hot = useMemo(() => entriesUsing(skill), [skill]);
-  const shownId = focusId ?? hoverId;
-  const lit = useMemo(() => {
-    const s = new Set<string>(shownId ? ENTRY_SKILLS[shownId] : []);
-    if (skill) s.add(skill);
-    return s;
-  }, [shownId, skill]);
-
-  const focus = useCallback((id: Id) => {
+  const open = useCallback((id: Id) => {
     setHoverId(null);
+    if (id === 'gt') {
+      setEduOpen(true);
+      return;
+    }
     setFocusId(id);
     stage.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, []);
@@ -212,12 +202,13 @@ export default function App() {
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key !== 'Escape') return;
-      if (listOpen) setListOpen(false);
+      if (eduOpen) setEduOpen(false);
+      else if (listOpen) setListOpen(false);
       else setFocusId(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [listOpen]);
+  }, [listOpen, eduOpen]);
 
   const focused = focusId ? RESUME.find((e) => e.id === focusId)! : null;
 
@@ -231,66 +222,64 @@ export default function App() {
         </button>
       </section>
       <main className="wrap">
-        <SkillMatrix lit={lit} focusing={lit.size > 0} onSkill={setSkill} />
         {webgl ? (
           <div className={'stage' + (focused ? ' focused' : '')} ref={stage}>
             <Gallery
               cols={narrow ? 2 : 3}
               focusId={focusId}
               hoverId={hoverId}
-              hot={hot}
               offsetFocus={wide}
               onHover={setHoverId}
-              onFocus={focus}
+              onFocus={open}
             />
-            {focused && wide && <DetailPanel e={focused} onBack={back} overlay />}
+            {focused && wide && <DetailPanel e={focused} onBack={back} mode="overlay" />}
           </div>
         ) : (
           !focused && (
             <ol className="fallback">
-              {RESUME.map((e) => (
+              {ISLAND_ENTRIES.map((e) => (
                 <li key={e.id}>
-                  <button type="button" className={`nlabel ty-${e.section}`} onClick={() => focus(e.id)}>
-                    {e.label}
+                  <button type="button" className={`ilabel ${e.section}`} onClick={() => open(e.id)}>
+                    <span className="t">
+                      <i aria-hidden="true" />
+                      {e.label}
+                    </span>
+                    <span className="s">{e.blurb}</span>
                   </button>
                 </li>
               ))}
             </ol>
           )
         )}
-        {focused && (!wide || !webgl) && <DetailPanel e={focused} onBack={back} overlay={false} />}
-        <div className="stage-foot">
-          <div className="legend" aria-label="Legend">
-            <span className="ty ty-experience">experience</span>
-            <span className="ty ty-projects">project</span>
-            <span className="ty ty-education">education</span>
-          </div>
-          <div className="hint">{focused ? 'esc or ← back to return' : 'hover a skill or an island · click an island to open it'}</div>
-        </div>
-        <section className="fed" aria-label="Read more">
-          <nav className="sources">
-            <a href="./projects/index.html">
-              <b>CASE STUDIES</b>
-              <small>write-ups</small>
-            </a>
-            <a href="./about.html">
-              <b>ABOUT</b>
-              <small>how I think about systems</small>
-            </a>
-            <a href={PROFILE.resumePdf} target="_blank" rel="noopener">
-              <b>RESUME</b>
-              <small>pdf</small>
-            </a>
-          </nav>
-        </section>
+        {focused && (!wide || !webgl) && <DetailPanel e={focused} onBack={back} mode="inline" />}
+        <EducationTree onOpen={() => setEduOpen(true)} />
+        <nav className="sources" aria-label="Read more">
+          <a href="./projects/index.html">
+            <b>Case studies</b>
+            <small>write-ups</small>
+          </a>
+          <a href="./about.html">
+            <b>About</b>
+            <small>how I think about systems</small>
+          </a>
+          <a href={PROFILE.resumePdf} target="_blank" rel="noopener">
+            <b>Resume</b>
+            <small>pdf</small>
+          </a>
+        </nav>
       </main>
       <SiteFooter />
+      {eduOpen && (
+        <div className="modal-backdrop" onClick={(ev) => ev.target === ev.currentTarget && setEduOpen(false)}>
+          <DetailPanel e={GT} onBack={() => setEduOpen(false)} mode="modal" />
+        </div>
+      )}
       <ListView
         open={listOpen}
         onClose={() => setListOpen(false)}
         onPick={(id) => {
           setListOpen(false);
-          focus(id);
+          open(id);
         }}
       />
     </>
