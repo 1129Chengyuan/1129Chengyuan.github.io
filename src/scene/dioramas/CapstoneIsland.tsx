@@ -1,210 +1,574 @@
-import { useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
-import { MeshStandardMaterial } from 'three';
-import { Bench, Box, BoxInstances, Cyl, DeciduousTree, IslandBase, PostLantern, Sign, TieredPine, type Vec3 } from '../islandHelpers';
-import { hash } from '../textures';
+import { useMemo } from 'react';
+import { BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, TubeGeometry, Vector3 } from 'three';
+import { Boulder, Box, BoxInstances, Cyl, prismGeometry, useDisposable, type Pt, type Vec3 } from '../islandHelpers';
+import { createGlowTexture, hash } from '../textures';
 
 /*
- * 7 World Trade Center at twilight: a louvered podium with a recessed amber
- * lobby, a blue-silver curtain-wall tower wrapped in extruded aluminium ribs
- * and spandrel bands with amber and cyan panes glowing behind them, a ticker
- * band, a CAPSTONE plaque, and a mechanical crown with antennas and a dish.
- * A sunken corner planter (Silverstein Park) holds a fountain, benches and trees.
+ * Capstone: a slate-glass office tower on a chamfered, octagonal island. The
+ * tower's front face carries a folded V of faceted panels running from the
+ * crown down to the corner; the curtain wall is a dark grid with a few warm
+ * lit windows; the roof is a parapeted deck with rooftop plant. Around its
+ * foot a pale plaza with grass beds, egg-shaped trees, street lamps and a few
+ * people; a slate road with one car runs along the right edge. Under the cap,
+ * banded earth tapers to a point, studded with stones, roots hanging below.
  */
 
-const POD = { w: 1.55, h: 0.45, d: 1.35 };
-const TOW = { w: 1.3, h: 2.35, d: 1.1 };
-const AT: [number, number] = [-0.3, -0.3];
-const FLOOR = 0.155;
-const MULLION = '#C2CBD4';
+/* ---------------- the island ---------------- */
 
-function Podium() {
-  const { w, h, d } = POD;
-  const louvers = useMemo(() => {
-    const out: { pos: Vec3; size: Vec3 }[] = [];
-    for (let y = 0.07; y < h - 0.03; y += 0.045) {
-      out.push({ pos: [0, y, d / 2 + 0.012], size: [w + 0.02, 0.014, 0.024] });
-      out.push({ pos: [0, y, -d / 2 - 0.012], size: [w + 0.02, 0.014, 0.024] });
-      out.push({ pos: [w / 2 + 0.012, y, 0], size: [0.024, 0.014, d + 0.02] });
-      out.push({ pos: [-w / 2 - 0.012, y, 0], size: [0.024, 0.014, d + 0.02] });
+/** A square of half-width `h` with corners cut by `c`, as eight points (x, z), lightly jittered. */
+function octagon(h: number, c: number, seed: number, jitter = 0.025): Pt[] {
+  const raw: Pt[] = [
+    [h - c, h],
+    [h, h - c],
+    [h, -h + c],
+    [h - c, -h],
+    [-h + c, -h],
+    [-h, -h + c],
+    [-h, h - c],
+    [-h + c, h],
+  ];
+  // split each side in two so the faceting reads, nudging the midpoints in and out
+  const out: Pt[] = [];
+  raw.forEach((p, i) => {
+    const q = raw[(i + 1) % raw.length];
+    out.push(p);
+    const k = 1 + (hash(seed + i * 3.1) - 0.5) * jitter * 2;
+    out.push([((p[0] + q[0]) / 2) * k, ((p[1] + q[1]) / 2) * k]);
+  });
+  return out;
+}
+
+const scale = (o: Pt[], s: number): Pt[] => o.map(([x, z]) => [x * s, z * s]);
+
+const HALF = 1.85;
+const CHAMFER = 0.62;
+const CAP_T = 0.3;
+const CAP = '#6F7C8F';
+const CAP_EDGE = '#5E6A7C';
+
+/* earth bands: [depth below the cap, scale at the band's bottom, colour] */
+const BANDS: [number, number, string][] = [
+  [0.55, 0.97, '#A67B6A'],
+  [0.1, 0.95, '#7E5949'],
+  [0.6, 0.8, '#986F5F'],
+  [0.1, 0.77, '#755141'],
+  [0.7, 0.4, '#8B6353'],
+  [0.55, 0.05, '#6F4C3E'],
+];
+
+function Solid({ geo, color, rough = 0.9 }: { geo: BufferGeometry; color: string; rough?: number }) {
+  return (
+    <mesh geometry={geo} castShadow receiveShadow>
+      <meshStandardMaterial color={color} roughness={rough} flatShading />
+    </mesh>
+  );
+}
+
+function Cap() {
+  const outline = useMemo(() => octagon(HALF, CHAMFER, 4.2), []);
+  const top = useDisposable(() => prismGeometry(scale(outline, 0.985), -0.06, 0, 1), [outline]);
+  const body = useDisposable(() => prismGeometry(outline, -CAP_T, -0.06, 0.97), [outline]);
+  return (
+    <group>
+      <Solid geo={top} color={CAP} />
+      <Solid geo={body} color={CAP_EDGE} />
+    </group>
+  );
+}
+
+function Earth() {
+  const outline = useMemo(() => scale(octagon(HALF, CHAMFER, 9.7, 0.05), 0.97), []);
+  const geos = useDisposable(() => {
+    let y = -CAP_T;
+    let s = 1;
+    const out = BANDS.map(([d, sb]) => {
+      const g = prismGeometry(scale(outline, s), y - d, y, sb / s);
+      y -= d;
+      s = sb;
+      return g;
+    });
+    return { list: out, dispose: () => out.forEach((g) => g.dispose()) };
+  }, [outline]);
+  return (
+    <group>
+      {geos.list.map((g, i) => (
+        <Solid key={i} geo={g} color={BANDS[i][2]} />
+      ))}
+      <Stones />
+      <Roots />
+    </group>
+  );
+}
+
+/** Depth y (negative) → the earth's half-width scale there. */
+function earthScaleAt(y: number) {
+  let top = -CAP_T;
+  let s = 1;
+  for (const [d, sb] of BANDS) {
+    if (y >= top - d) return s + ((top - y) / d) * (sb - s);
+    top -= d;
+    s = sb;
+  }
+  return 0.04;
+}
+
+/* stones sit in two rings, along the dark seams between bands */
+function Stones() {
+  const stones = useMemo(() => {
+    const out: { pos: Vec3; r: number; seed: number }[] = [];
+    const rings = [
+      { y: -CAP_T - 0.6, n: 12 },
+      { y: -CAP_T - 1.3, n: 10 },
+    ];
+    rings.forEach(({ y, n }, ri) => {
+      for (let i = 0; i < n; i++) {
+        const seed = ri * 50 + i;
+        const a = ((i + hash(seed) * 0.6) / n) * Math.PI * 2;
+        // the octagon's radius at angle a (between the half-width and the corner cut)
+        const ca = Math.abs(Math.cos(a)) + Math.abs(Math.sin(a));
+        const r = (HALF * 0.97 * earthScaleAt(y) * Math.min(1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), (2 * HALF - CHAMFER) / HALF / ca)) * 0.985;
+        out.push({ pos: [Math.sin(a) * r, y + (hash(seed * 3) - 0.5) * 0.08, Math.cos(a) * r], r: 0.09 + hash(seed * 7) * 0.05, seed });
+      }
+    });
+    return out;
+  }, []);
+  return (
+    <group>
+      {stones.map((s) => (
+        <Boulder key={s.seed} pos={s.pos} r={s.r} seed={s.seed + 3} color={s.seed % 3 ? '#B5B1AC' : '#A29E99'} squash={0.65} />
+      ))}
+    </group>
+  );
+}
+
+/** One wandering root: a tapered tube from a point on the earth down into the air, with a side branch. */
+function Root({ from, seed, len }: { from: Vec3; seed: number; len: number }) {
+  const geo = useDisposable(() => {
+    const pts: Vector3[] = [];
+    const out = new Vector3(from[0], 0, from[2]).normalize();
+    let p = new Vector3(...from);
+    for (let i = 0; i <= 5; i++) {
+      pts.push(p.clone());
+      p = p.clone().add(new Vector3(out.x * 0.04 + (hash(seed + i * 1.7) - 0.5) * 0.12, -len / 5, out.z * 0.04 + (hash(seed + i * 2.3) - 0.5) * 0.12));
+    }
+    const main = new TubeGeometry(new CatmullRomCurve3(pts), 24, 0.024, 5, false);
+    taper(main, 24, 5);
+    const b0 = pts[2];
+    const bpts = [b0, b0.clone().add(new Vector3(0.1 * Math.sign(hash(seed) - 0.5), -0.12, 0.05)), b0.clone().add(new Vector3(0.15 * Math.sign(hash(seed) - 0.5), -0.3, 0.1))];
+    const branch = new TubeGeometry(new CatmullRomCurve3(bpts), 10, 0.013, 4, false);
+    taper(branch, 10, 4);
+    return { main, branch, dispose: () => (main.dispose(), branch.dispose()) };
+  }, [from, seed, len]);
+  return (
+    <group>
+      {[geo.main, geo.branch].map((g, i) => (
+        <mesh key={i} geometry={g} castShadow>
+          <meshStandardMaterial color="#5A3B2C" roughness={0.9} flatShading />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/** Shrink a tube's rings toward its tip. */
+function taper(g: TubeGeometry, segs: number, radial: number) {
+  const p = g.attributes.position;
+  const path = g.parameters.path;
+  const c = new Vector3();
+  for (let i = 0; i <= segs; i++) {
+    path.getPointAt(i / segs, c);
+    const k = 1 - (i / segs) * 0.85;
+    for (let j = 0; j <= radial; j++) {
+      const idx = i * (radial + 1) + j;
+      p.setXYZ(idx, c.x + (p.getX(idx) - c.x) * k, c.y + (p.getY(idx) - c.y) * k, c.z + (p.getZ(idx) - c.z) * k);
+    }
+  }
+  g.computeVertexNormals();
+}
+
+function Roots() {
+  const roots = useMemo(() => {
+    const out: { from: Vec3; seed: number; len: number }[] = [];
+    const y = -CAP_T - 1.7;
+    const n = 9;
+    for (let i = 0; i < n; i++) {
+      const a = ((i + 0.5 + (hash(i * 5.3) - 0.5) * 0.5) / n) * Math.PI * 2;
+      const yy = y + (hash(i * 2.1) - 0.3) * 0.3;
+      const r = HALF * 0.9 * earthScaleAt(yy);
+      out.push({ from: [Math.sin(a) * r, yy, Math.cos(a) * r], seed: i * 13 + 1, len: 0.6 + hash(i * 7.7) * 0.5 });
     }
     return out;
-  }, [w, h, d]);
+  }, []);
   return (
     <group>
-      <Box size={[w, h, d]} pos={[0, h / 2, 0]} color="#2D353E" rough={0.6} />
-      <BoxInstances items={louvers} color="#47515D" metal={0.4} rough={0.45} />
-      {/* recessed amber lobby, framed by columns under a canopy, on the two front faces */}
-      {[
-        { pos: [0.15, 0, d / 2] as Vec3, rot: 0 },
-        { pos: [w / 2, 0, 0.1] as Vec3, rot: Math.PI / 2 },
-      ].map(({ pos, rot }, i) => (
-        <group key={i} position={pos} rotation={[0, rot, 0]}>
-          <Box size={[0.66, 0.32, 0.06]} pos={[0, 0.16, 0.0]} color="#15191E" />
-          <Box size={[0.6, 0.28, 0.02]} pos={[0, 0.15, 0.012]} color="#FFC46B" glow={1.35} emissive="#FFB347" rough={0.3} />
-          {[-0.26, -0.09, 0.09, 0.26].map((x) => (
-            <Box key={x} size={[0.032, 0.32, 0.05]} pos={[x, 0.16, 0.045]} color={MULLION} metal={0.5} rough={0.35} />
-          ))}
-          <Box size={[0.8, 0.03, 0.16]} pos={[0, 0.34, 0.08]} color={MULLION} metal={0.4} />
-        </group>
+      {roots.map((r) => (
+        <Root key={r.seed} {...r} />
       ))}
     </group>
   );
 }
 
-/** Curtain wall: dark glass core, glowing panes behind it, aluminium ribs and spandrels standing proud. */
-function Tower() {
-  const { w, h, d } = TOW;
-  const floors = Math.floor((h - 0.25) / FLOOR);
-  const { ribs, bands, amber, cyan } = useMemo(() => {
-    const ribs: { pos: Vec3; size: Vec3 }[] = [];
-    const bands: { pos: Vec3; size: Vec3 }[] = [];
-    const amber: { pos: Vec3; size: Vec3 }[] = [];
-    const cyan: { pos: Vec3; size: Vec3 }[] = [];
+/* ---------------- the tower ---------------- */
+
+const TW = 1.3; // footprint (square)
+const TH = 3.0; // height to the roof deck
+const T_AT: [number, number] = [-0.5, -0.5];
+const FLOORS = 12;
+const LOBBY = 0.32;
+const GLASS = '#5F7088';
+const GRID = '#8392A6';
+const LIT = '#E3A473';
+
+/** Curtain-wall grid and lit panes on all four faces; the front (+z) face leaves room for the V. */
+function CurtainWall() {
+  const { grid, lit } = useMemo(() => {
+    const grid: { pos: Vec3; size: Vec3 }[] = [];
+    const lit: { pos: Vec3; size: Vec3 }[] = [];
+    const fh = (TH - LOBBY) / FLOORS;
     const faces = [
-      { n: [0, 1] as const, len: w, off: d / 2 },
-      { n: [0, -1] as const, len: w, off: d / 2 },
-      { n: [1, 0] as const, len: d, off: w / 2 },
-      { n: [-1, 0] as const, len: d, off: w / 2 },
+      { n: [0, 1] as const, id: 0 },
+      { n: [1, 0] as const, id: 1 },
+      { n: [0, -1] as const, id: 2 },
+      { n: [-1, 0] as const, id: 3 },
     ];
-    faces.forEach(({ n, len, off }, fi) => {
-      const along = (t: number, out: number): [number, number] => (n[0] === 0 ? [t, n[1] * (off + out)] : [n[0] * (off + out), t]);
-      const bays = Math.round(len / 0.13);
-      const bw = len / bays;
+    for (const { n, id } of faces) {
+      const at = (t: number, out: number): [number, number] => (n[0] === 0 ? [t, n[1] * (TW / 2 + out)] : [n[0] * (TW / 2 + out), t]);
+      const bays = 9;
+      const bw = TW / bays;
       for (let b = 0; b <= bays; b++) {
-        const [x, z] = along(-len / 2 + b * bw, 0.014);
-        ribs.push({ pos: [x, h / 2, z], size: n[0] === 0 ? [0.018, h, 0.028] : [0.028, h, 0.018] });
+        const [x, z] = at(-TW / 2 + b * bw, 0.008);
+        grid.push({ pos: [x, LOBBY + (TH - LOBBY) / 2, z], size: n[0] === 0 ? [0.016, TH - LOBBY, 0.016] : [0.016, TH - LOBBY, 0.016] });
       }
-      for (let f = 0; f <= floors; f++) {
-        const [x, z] = along(0, 0.01);
-        bands.push({ pos: [x, 0.06 + f * FLOOR, z], size: n[0] === 0 ? [len + 0.01, 0.03, 0.02] : [0.02, 0.03, len + 0.01] });
+      for (let f = 0; f <= FLOORS; f++) {
+        const [x, z] = at(0, 0.01);
+        grid.push({ pos: [x, LOBBY + f * fh, z], size: n[0] === 0 ? [TW + 0.02, 0.026, 0.02] : [0.02, 0.026, TW + 0.02] });
       }
-      for (let f = 0; f < floors; f++)
+      for (let f = 0; f < FLOORS; f++)
         for (let b = 0; b < bays; b++) {
-          const v = hash(fi * 1000 + f * 37 + b * 11);
-          if (v > 0.42 || (f > 3 && f < 5)) continue;
-          const [x, z] = along(-len / 2 + (b + 0.5) * bw, 0.003);
-          const cell = { pos: [x, 0.06 + (f + 0.5) * FLOOR + 0.008, z] as Vec3, size: (n[0] === 0 ? [bw - 0.02, FLOOR - 0.04, 0.004] : [0.004, FLOOR - 0.04, bw - 0.02]) as Vec3 };
-          (v < 0.12 ? cyan : amber).push(cell);
+          const v = hash(id * 997 + f * 31 + b * 7);
+          if (v > 0.055) continue;
+          const [x, z] = at(-TW / 2 + (b + 0.5) * bw, 0.004);
+          lit.push({ pos: [x, LOBBY + (f + 0.5) * fh, z], size: n[0] === 0 ? [bw - 0.018, fh - 0.03, 0.004] : [0.004, fh - 0.03, bw - 0.018] });
+          // lit windows come in vertical pairs, as in the picture
+          if (f + 1 < FLOORS && hash(v * 1000) > 0.4) lit.push({ pos: [x, LOBBY + (f + 1.5) * fh, z], size: lit[lit.length - 1].size });
         }
-    });
-    return { ribs, bands, amber, cyan };
-  }, [w, h, d, floors]);
-  return (
-    <group position={[0, POD.h, 0]}>
-      <Box size={[w, h, d]} pos={[0, h / 2, 0]} color="#5F84A3" rough={0.25} metal={0.35} />
-      <BoxInstances items={amber} color="#FFD166" glow={1.35} shadow={false} />
-      <BoxInstances items={cyan} color="#7BDFF2" glow={1.2} shadow={false} />
-      <BoxInstances items={ribs} color={MULLION} metal={0.6} rough={0.35} />
-      <BoxInstances items={bands} color="#AEB8C2" metal={0.5} rough={0.4} shadow={false} />
-      <Ticker y={0.06 + 4 * FLOOR} />
-      <Sign text="CAPSTONE" bg="#1E242B" fg="#FFFFFF" w={0.46} h={0.11} pos={[0, h - 0.22, d / 2 + 0.035]} glow={0.6} />
-      <Crown />
-    </group>
-  );
-}
-
-/** A recessed band around floor 4 of pulsing micro-bars. */
-function Ticker({ y }: { y: number }) {
-  const colors = ['#FFD166', '#4EA8DE', '#E07A5F'];
-  const mats = useMemo(() => colors.map((c) => new MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1, toneMapped: false })), []); // eslint-disable-line react-hooks/exhaustive-deps
-  useFrame(({ clock }) => mats.forEach((m, i) => (m.emissiveIntensity = 0.7 + 0.9 * (0.5 + 0.5 * Math.sin(clock.elapsedTime * 2.4 + i * 2.1)))));
-  const { w, d } = TOW;
-  const bars: { pos: Vec3; size: Vec3; m: number }[] = [];
-  const n = 20;
-  for (let i = 0; i < n; i++) bars.push({ pos: [-w / 2 + (i + 0.5) * (w / n), y, d / 2 + 0.03], size: [w / n - 0.014, 0.05, 0.008], m: (i * 7) % 3 });
-  for (let i = 0; i < 16; i++) bars.push({ pos: [w / 2 + 0.03, y, -d / 2 + (i + 0.5) * (d / 16)], size: [0.008, 0.05, d / 16 - 0.014], m: (i * 5 + 1) % 3 });
+    }
+    return { grid, lit };
+  }, []);
   return (
     <group>
-      <Box size={[w + 0.05, FLOOR - 0.02, d + 0.05]} pos={[0, y, 0]} color="#1A1F26" />
-      {bars.map((b, i) => (
-        <mesh key={i} position={b.pos} material={mats[b.m]}>
-          <boxGeometry args={b.size} />
-        </mesh>
-      ))}
+      <BoxInstances items={lit} color={LIT} glow={0.55} emissive="#D9894E" shadow={false} />
+      <BoxInstances items={grid} color={GRID} rough={0.5} metal={0.2} />
     </group>
   );
 }
 
-function Crown() {
-  const { w, h, d } = TOW;
-  const beacon = useRef<MeshStandardMaterial>(null);
-  useFrame(({ clock }) => {
-    if (beacon.current) beacon.current.emissiveIntensity = Math.sin(clock.elapsedTime * 2.6) > 0.55 ? 3.5 : 0.25;
-  });
+/*
+ * The folded V: a triangle on the front (+z) face, wide across the top, its
+ * point low near the right-hand corner, built of faceted panels whose rows
+ * alternate light and dark and whose vertices are pushed in and out.
+ */
+const V_TOP_L = -0.32;
+const V_TOP_R = 0.5;
+const V_TIP: [number, number] = [0.43, 0.2]; // x (share of TW), y (share of TH)
+
+function VPanel() {
+  const geo = useDisposable(() => {
+    const rows = 14;
+    const cols = 4;
+    const yTop = TH - 0.06;
+    const yTip = TH * V_TIP[1];
+    const L = (t: number) => V_TOP_L * TW + (V_TIP[0] * TW - V_TOP_L * TW) * t;
+    const R = (t: number) => V_TOP_R * TW + (V_TIP[0] * TW - V_TOP_R * TW) * t;
+    // vertex grid: row r at t = r / rows (0 = top), col c across
+    const vtx = (r: number, c: number): Vec3 => {
+      const t = r / rows;
+      const y = yTop + (yTip - yTop) * t;
+      const x = L(t) + (R(t) - L(t)) * (c / cols);
+      const edge = c === 0 || c === cols || r === rows;
+      const bulge = edge ? 0.03 : 0.06 + (hash(r * 17 + c * 5) - 0.5) * 0.05 + Math.sin((c / cols) * Math.PI) * 0.03 * (1 - t);
+      return [x, y, TW / 2 + bulge];
+    };
+    const pos: number[] = [];
+    const col: number[] = [];
+    const tones = ['#93A2B4', '#B3BECB', '#7F8FA3', '#A3B0BF'];
+    const tri = (a: Vec3, b: Vec3, c: Vec3, tone: string) => {
+      pos.push(...a, ...b, ...c);
+      const k = new Color(tone);
+      for (let i = 0; i < 3; i++) col.push(k.r, k.g, k.b);
+    };
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < cols; c++) {
+        const band = (r % 2) * 2 + (c % 2);
+        const a = vtx(r, c);
+        const b = vtx(r, c + 1);
+        const d = vtx(r + 1, c);
+        const e = vtx(r + 1, c + 1);
+        tri(a, d, b, tones[band]);
+        tri(b, d, e, tones[(band + 1) % 4]);
+      }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new Float32BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    return g;
+  }, []);
+  // the raised frame: two long edges and the top
+  const yTop = TH - 0.06;
+  const yTip = TH * V_TIP[1];
+  const edge = (x0: number, x1: number) => {
+    const dx = x1 - x0;
+    const dy = yTip - yTop;
+    const len = Math.hypot(dx, dy);
+    return { pos: [(x0 + x1) / 2, (yTop + yTip) / 2, TW / 2 + 0.035] as Vec3, size: [0.045, len, 0.05] as Vec3, rot: [0, 0, Math.atan2(-dx, dy) + Math.PI] as Vec3 };
+  };
+  const frame = [edge(V_TOP_L * TW, V_TIP[0] * TW), edge(V_TOP_R * TW, V_TIP[0] * TW), { pos: [((V_TOP_L + V_TOP_R) / 2) * TW, yTop, TW / 2 + 0.035] as Vec3, size: [(V_TOP_R - V_TOP_L) * TW + 0.04, 0.045, 0.05] as Vec3 }];
   return (
-    <group position={[0, h, 0]}>
-      <Box size={[w + 0.03, 0.05, d + 0.03]} pos={[0, 0.025, 0]} color={MULLION} metal={0.4} />
-      <Box size={[w * 0.74, 0.2, d * 0.7]} pos={[0, 0.15, 0]} color="#3B4550" />
-      {Array.from({ length: 9 }, (_, i) => -w * 0.37 + (i * w * 0.74) / 8).map((x) => (
-        <Box key={x} size={[0.012, 0.2, 0.012]} pos={[x, 0.15, d * 0.35 + 0.008]} color={MULLION} shadow={false} />
-      ))}
-      <Box size={[w * 0.78, 0.025, d * 0.74]} pos={[0, 0.262, 0]} color={MULLION} />
-      <Cyl r={0.011} rb={0.016} h={0.6} pos={[0.22, 0.57, -0.14]} color="#DDE2E7" seg={6} metal={0.4} />
-      <mesh position={[0.22, 0.88, -0.14]}>
-        <sphereGeometry args={[0.022, 8, 6]} />
-        <meshStandardMaterial ref={beacon} color="#E5484D" emissive="#FF2A2A" emissiveIntensity={2} toneMapped={false} />
+    <group>
+      <mesh geometry={geo} castShadow receiveShadow>
+        <meshStandardMaterial vertexColors roughness={0.35} metalness={0.25} flatShading side={2} />
       </mesh>
-      <Cyl r={0.008} rb={0.012} h={0.42} pos={[0.36, 0.48, 0.06]} color="#DDE2E7" seg={6} metal={0.4} />
-      <Cyl r={0.012} h={0.08} pos={[-0.18, 0.31, 0.12]} color="#AEB5BD" seg={6} />
-      <group position={[-0.18, 0.37, 0.12]} rotation={[-0.6, 0.7, 0]}>
-        <mesh castShadow>
-          <sphereGeometry args={[0.08, 14, 8, 0, Math.PI * 2, 0, Math.PI / 3]} />
-          <meshStandardMaterial color="#F5F6F7" side={2} roughness={0.5} />
-        </mesh>
+      <BoxInstances items={frame} color="#56657A" rough={0.5} metal={0.2} />
+    </group>
+  );
+}
+
+function Lobby() {
+  return (
+    <group>
+      {/* a darker base storey, inset under the curtain wall */}
+      <Box size={[TW - 0.04, LOBBY, TW - 0.04]} pos={[0, LOBBY / 2, 0]} color="#3E4A5A" rough={0.5} />
+      {/* entrance on the front face, right of centre: warm doors under a slab canopy */}
+      <group position={[0.18, 0, TW / 2 - 0.02]}>
+        <Box size={[0.42, 0.25, 0.02]} pos={[0, 0.125, 0.0]} color="#C98A57" glow={0.55} emissive="#E39A5C" rough={0.4} />
+        {[-0.14, 0, 0.14].map((x) => (
+          <Box key={x} size={[0.018, 0.25, 0.03]} pos={[x, 0.125, 0.012]} color="#5A4A3E" shadow={false} />
+        ))}
+        <Box size={[0.56, 0.035, 0.2]} pos={[0, 0.27, 0.09]} color="#566376" />
       </group>
     </group>
   );
 }
 
-/** Silverstein Park: a sunken corner planter with a translucent fountain, benches, trees. */
-function Park() {
+function Roof() {
   return (
-    <group position={[0.9, 0, 0.9]} rotation={[0, Math.PI / 4, 0]}>
-      {/* planter rim around a recessed bed */}
-      <Box size={[0.95, 0.07, 0.06]} pos={[0, 0.035, 0.42]} color="#B9BEC6" />
-      <Box size={[0.95, 0.07, 0.06]} pos={[0, 0.035, -0.42]} color="#B9BEC6" />
-      <Box size={[0.06, 0.07, 0.78]} pos={[0.445, 0.035, 0]} color="#B9BEC6" />
-      <Box size={[0.06, 0.07, 0.78]} pos={[-0.445, 0.035, 0]} color="#B9BEC6" />
-      <Box size={[0.83, 0.03, 0.78]} pos={[0, 0.005, 0]} color="#6FA352" />
-      <Cyl r={0.15} h={0.06} pos={[0, 0.04, 0.05]} color="#C9CED4" seg={16} />
-      <Cyl r={0.125} h={0.03} pos={[0, 0.06, 0.05]} color="#4BA3C7" seg={16} rough={0.1} transparent opacity={0.8} />
-      <Cyl r={0.018} rb={0.03} h={0.1} pos={[0, 0.1, 0.05]} color="#BFE6F5" seg={8} transparent opacity={0.85} />
-      <Bench pos={[-0.25, 0.02, 0.27]} rot={Math.PI * 0.85} />
-      <Bench pos={[0.25, 0.02, 0.27]} rot={-Math.PI * 0.85} />
-      <DeciduousTree pos={[-0.28, 0.02, -0.22]} s={0.9} seed={3} />
-      <DeciduousTree pos={[0.3, 0.02, -0.2]} s={0.75} seed={7} />
-      <TieredPine pos={[0.02, 0.02, -0.28]} s={0.8} seed={5} />
+    <group position={[0, TH, 0]}>
+      <Box size={[TW + 0.03, 0.04, TW + 0.03]} pos={[0, 0.02, 0]} color="#5C697B" />
+      <Box size={[TW - 0.12, 0.02, TW - 0.12]} pos={[0, 0.045, 0]} color="#C9A497" rough={0.9} />
+      {/* parapet */}
+      {[
+        { pos: [0, 0.08, TW / 2 - 0.02] as Vec3, size: [TW + 0.03, 0.08, 0.05] as Vec3 },
+        { pos: [0, 0.08, -TW / 2 + 0.02] as Vec3, size: [TW + 0.03, 0.08, 0.05] as Vec3 },
+        { pos: [TW / 2 - 0.02, 0.08, 0] as Vec3, size: [0.05, 0.08, TW + 0.03] as Vec3 },
+        { pos: [-TW / 2 + 0.02, 0.08, 0] as Vec3, size: [0.05, 0.08, TW + 0.03] as Vec3 },
+      ].map((p, i) => (
+        <Box key={i} size={p.size} pos={p.pos} color="#5C697B" />
+      ))}
+      {/* rooftop plant: two air handlers and a round fan */}
+      <Box size={[0.2, 0.09, 0.14]} pos={[-0.28, 0.1, -0.32]} color="#7D8796" />
+      <Box size={[0.16, 0.08, 0.14]} pos={[-0.04, 0.1, -0.34]} color="#8A94A3" />
+      <Box size={[0.3, 0.07, 0.3]} pos={[0.28, 0.09, 0.22]} color="#7D8796" />
+      <Cyl r={0.11} h={0.03} pos={[0.28, 0.14, 0.22]} color="#5A6372" seg={14} />
+      <Cyl r={0.08} h={0.012} pos={[0.28, 0.16, 0.22]} color="#A9B1BC" seg={14} metal={0.4} />
     </group>
   );
 }
 
-/* plaza seams, each cut to the chord of a circle safely inside the island's rim */
-const SEAMS = [-1.5, -1, -0.5, 0, 0.5, 1, 1.5].flatMap((c) => {
-  const half = Math.sqrt(Math.max(0, 1.75 ** 2 - c * c));
-  return [
-    { pos: [c, 0.002, 0] as Vec3, size: [0.012, 0.004, half * 2] as Vec3 },
-    { pos: [0, 0.002, c] as Vec3, size: [half * 2, 0.004, 0.012] as Vec3 },
-  ];
-});
+function Tower() {
+  return (
+    <group position={[T_AT[0], 0.05, T_AT[1]]}>
+      <Lobby />
+      <Box size={[TW, TH - LOBBY, TW]} pos={[0, LOBBY + (TH - LOBBY) / 2, 0]} color={GLASS} rough={0.3} metal={0.3} />
+      <CurtainWall />
+      <VPanel />
+      <Roof />
+    </group>
+  );
+}
+
+/* ---------------- the plaza ---------------- */
+
+const PAVE = '#CDBEB6';
+const GRASS = '#8AA275';
+const CURB = '#BFAFA6';
+const P = { x0: -1.55, x1: 1.0, z0: -1.55, z1: 1.5, h: 0.05 };
+
+/* grass beds: [x0, x1, z0, z1] */
+const BEDS: [number, number, number, number][] = [
+  [-1.4, -0.95, 0.3, 1.32], // left, along the tower's front-left
+  [-0.62, -0.28, 0.6, 1.32], // left of the walk
+  [0.18, 0.85, 0.85, 1.32], // front right of the walk
+  [0.42, 0.85, -1.35, 0.55], // along the tower's right face
+];
+
+function Plaza() {
+  const glow = createGlowTexture();
+  const curbs = useMemo(
+    () =>
+      BEDS.flatMap(([x0, x1, z0, z1]) => [
+        { pos: [(x0 + x1) / 2, P.h + 0.02, z0] as Vec3, size: [x1 - x0 + 0.03, 0.04, 0.03] as Vec3 },
+        { pos: [(x0 + x1) / 2, P.h + 0.02, z1] as Vec3, size: [x1 - x0 + 0.03, 0.04, 0.03] as Vec3 },
+        { pos: [x0, P.h + 0.02, (z0 + z1) / 2] as Vec3, size: [0.03, 0.04, z1 - z0] as Vec3 },
+        { pos: [x1, P.h + 0.02, (z0 + z1) / 2] as Vec3, size: [0.03, 0.04, z1 - z0] as Vec3 },
+      ]),
+    [],
+  );
+  const seams = useMemo(() => {
+    const out: { pos: Vec3; size: Vec3 }[] = [];
+    for (let x = P.x0 + 0.3; x < P.x1; x += 0.3) out.push({ pos: [x, P.h + 0.001, (P.z0 + P.z1) / 2], size: [0.008, 0.002, P.z1 - P.z0 - 0.02] });
+    for (let z = P.z0 + 0.3; z < P.z1; z += 0.3) out.push({ pos: [(P.x0 + P.x1) / 2, P.h + 0.001, z], size: [P.x1 - P.x0 - 0.02, 0.002, 0.008] });
+    return out;
+  }, []);
+  return (
+    <group>
+      <Box size={[P.x1 - P.x0, P.h, P.z1 - P.z0]} pos={[(P.x0 + P.x1) / 2, P.h / 2, (P.z0 + P.z1) / 2]} color={PAVE} rough={0.95} />
+      <BoxInstances items={seams} color="#BCADA5" shadow={false} />
+      {BEDS.map(([x0, x1, z0, z1], i) => (
+        <Box key={i} size={[x1 - x0, 0.03, z1 - z0]} pos={[(x0 + x1) / 2, P.h + 0.015, (z0 + z1) / 2]} color={GRASS} />
+      ))}
+      <BoxInstances items={curbs} color={CURB} />
+      {TREES.map(([x, z, s], i) => (
+        <EggTree key={i} pos={[x, P.h + 0.03, z]} s={s * 1.2} seed={i + 1} />
+      ))}
+      {LAMPS.map(([x, z], i) => (
+        <StreetLamp key={i} pos={[x, P.h, z]} glow={glow} />
+      ))}
+      {PEOPLE.map(([x, z, r], i) => (
+        <Person key={i} pos={[x, P.h, z]} rot={r} seed={i} />
+      ))}
+    </group>
+  );
+}
+
+/* [x, z, scale] */
+const TREES: [number, number, number][] = [
+  [-1.22, 0.48, 1.05],
+  [-1.15, 0.85, 0.95],
+  [-1.25, 1.18, 1.0],
+  [-0.45, 0.82, 0.9],
+  [-0.45, 1.16, 0.85],
+  [0.33, 1.1, 0.95],
+  [0.62, 1.12, 0.9],
+  [0.64, 0.4, 1.0],
+  [0.64, 0.02, 1.05],
+  [0.62, -0.4, 0.95],
+  [0.66, -0.85, 1.0],
+  [0.63, -1.2, 0.9],
+];
+
+/* [x, z] */
+const LAMPS: [number, number][] = [
+  [-1.47, 0.2],
+  [-1.47, 1.42],
+  [-0.7, 1.42],
+  [-0.2, 1.42],
+  [0.12, 1.42],
+  [0.92, 1.42],
+  [0.93, 0.7],
+  [0.93, -0.3],
+  [0.93, -1.3],
+];
+
+/* [x, z, facing] */
+const PEOPLE: [number, number, number][] = [
+  [-0.05, 0.4, 0.3],
+  [-0.12, 0.62, 2.8],
+  [0.0, 1.0, 0.1],
+  [-0.78, 1.05, 1.4],
+  [-0.15, 1.28, -0.4],
+];
+
+/** A stretched, faceted egg on a short trunk. */
+function EggTree({ pos, s, seed }: { pos: Vec3; s: number; seed: number }) {
+  const tones = ['#8FAB80', '#9BB58A', '#82A174'];
+  return (
+    <group position={pos} scale={s} rotation={[0, hash(seed * 3) * 6, 0]}>
+      <Cyl r={0.012} rb={0.018} h={0.12} pos={[0, 0.06, 0]} color="#6A4B36" seg={5} />
+      <mesh position={[0, 0.27, 0]} scale={[1, 1.6, 1]} castShadow receiveShadow>
+        <icosahedronGeometry args={[0.12, 0]} />
+        <meshStandardMaterial color={tones[seed % 3]} roughness={0.85} flatShading />
+      </mesh>
+    </group>
+  );
+}
+
+function StreetLamp({ pos, glow }: { pos: Vec3; glow: ReturnType<typeof createGlowTexture> }) {
+  return (
+    <group position={pos}>
+      <Cyl r={0.022} h={0.02} pos={[0, 0.01, 0]} color="#3B3633" seg={6} />
+      <Cyl r={0.008} h={0.26} pos={[0, 0.14, 0]} color="#3B3633" seg={5} />
+      <mesh position={[0, 0.285, 0]}>
+        <boxGeometry args={[0.032, 0.04, 0.032]} />
+        <meshStandardMaterial color="#FFD08A" emissive="#FFC070" emissiveIntensity={1.6} toneMapped={false} />
+      </mesh>
+      <mesh position={[0, 0.315, 0]} castShadow>
+        <coneGeometry args={[0.03, 0.025, 4]} />
+        <meshStandardMaterial color="#3B3633" flatShading />
+      </mesh>
+      <mesh position={[0, 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={3}>
+        <planeGeometry args={[0.36, 0.36]} />
+        <meshBasicMaterial map={glow} color="#FFB347" transparent opacity={0.35} blending={2} depthWrite={false} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
+function Person({ pos, rot, seed }: { pos: Vec3; rot: number; seed: number }) {
+  const coats = ['#3A4150', '#5B4A42', '#2F3A48', '#6B6F78'];
+  return (
+    <group position={pos} rotation={[0, rot, 0]}>
+      <Box size={[0.014, 0.04, 0.012]} pos={[-0.007, 0.02, 0]} color="#2A2A2E" shadow={false} />
+      <Box size={[0.014, 0.04, 0.012]} pos={[0.007, 0.02, 0]} color="#2A2A2E" shadow={false} />
+      <Box size={[0.032, 0.05, 0.02]} pos={[0, 0.065, 0]} color={coats[seed % 4]} />
+      <mesh position={[0, 0.102, 0]} castShadow>
+        <sphereGeometry args={[0.012, 6, 5]} />
+        <meshStandardMaterial color="#D9B79C" roughness={0.8} flatShading />
+      </mesh>
+    </group>
+  );
+}
+
+/* ---------------- the road ---------------- */
+
+function Car({ pos, rot }: { pos: Vec3; rot: number }) {
+  return (
+    <group position={pos} rotation={[0, rot, 0]}>
+      <Box size={[0.13, 0.055, 0.26]} pos={[0, 0.045, 0]} color="#E6D4BF" rough={0.6} />
+      <Box size={[0.115, 0.05, 0.14]} pos={[0, 0.097, -0.02]} color="#E6D4BF" rough={0.6} />
+      <Box size={[0.12, 0.036, 0.142]} pos={[0, 0.097, -0.02]} color="#4F5866" rough={0.3} shadow={false} />
+      <Box size={[0.1, 0.05, 0.004]} pos={[0, 0.097, 0.052]} color="#4F5866" rough={0.3} shadow={false} />
+      {[
+        [-0.066, 0.08],
+        [0.066, 0.08],
+        [-0.066, -0.08],
+        [0.066, -0.08],
+      ].map(([x, z], i) => (
+        <Cyl key={i} r={0.024} h={0.018} pos={[x, 0.024, z]} rot={[0, 0, Math.PI / 2]} color="#2B2B2E" seg={8} />
+      ))}
+    </group>
+  );
+}
+
+function Road() {
+  return (
+    <group>
+      {/* a curb lip where the plaza meets the road */}
+      <Box size={[0.04, 0.055, P.z1 - P.z0]} pos={[P.x1 + 0.02, 0.0275, (P.z0 + P.z1) / 2]} color={CURB} />
+      <group scale={1.35}>
+        <Car pos={[0.92, 0, 0.55]} rot={0.15} />
+      </group>
+    </group>
+  );
+}
 
 export function CapstoneIsland() {
   return (
     <group>
-      <IslandBase seed={1.3} skirt="#454C59" cap="#7D8490" rockColor="#6E7683" />
-      {/* plaza paving seams */}
-      <BoxInstances
-        items={SEAMS}
-        color="#6C727D"
-        shadow={false}
-      />
-      <group position={[AT[0], 0, AT[1]]}>
-        <Podium />
-        <Tower />
-      </group>
-      <Park />
-      <PostLantern pos={[0.75, 0, -0.95]} />
-      <PostLantern pos={[-1.0, 0, 0.7]} />
+      <Cap />
+      <Earth />
+      <Plaza />
+      <Road />
+      <Tower />
     </group>
   );
 }

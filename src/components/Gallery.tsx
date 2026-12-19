@@ -39,8 +39,10 @@ const ISLANDS: Record<IslandId, ComponentType> = {
 export const ISLAND_ENTRIES = RESUME.filter((e): e is ResumeEntry & { id: IslandId } => e.id in ISLANDS);
 const SECTIONS: Section[] = ['experience', 'projects'];
 
-/* the 7 WTC tower is much taller than the rest */
+/* the Capstone tower is much taller than the rest */
 const FIT: Partial<Record<IslandId, number>> = { capstone: 0.8 };
+/* …and its earth hangs much deeper: lift it in its slot (island units) so its roots clear the label */
+const RAISE: Partial<Record<IslandId, number>> = { capstone: 1.25 };
 const GALLERY_SCALE = 0.78;
 /* the islands were built to face the +x/+z diagonal; turn that side to the camera */
 const FACE = -Math.PI / 4;
@@ -272,7 +274,7 @@ function GalleryIsland({
       </mesh>
       <group ref={body} onPointerOver={over} onPointerOut={out} onClick={click}>
         <group ref={spin} rotation-y={FACE}>
-          {children}
+          <group position-y={RAISE[entry.id] ?? 0}>{children}</group>
         </group>
       </group>
     </group>

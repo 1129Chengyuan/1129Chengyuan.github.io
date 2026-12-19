@@ -20,7 +20,8 @@ const SLATE = '#2D3846';
 const STONE = '#DDD7CB';
 const TERRACE = 0.16;
 
-function CampusBase() {
+/** `grounded`: no earth skirt or flank rocks, so the campus sits flat on the ground (the scroll dive's landing). */
+function CampusBase({ grounded }: { grounded: boolean }) {
   const cap = useMemo(() => rim(R + 0.06, SEED), []);
   const lipOuter = useMemo(() => rim(R + 0.07, SEED, 0, Math.PI * 2, 22), []);
   const lipInner = useMemo(() => rim(R - 0.02, SEED, 0, Math.PI * 2, 22), []);
@@ -35,9 +36,9 @@ function CampusBase() {
     <group>
       <Prism outline={cap} y0={-ISLAND.cap} y1={0} color="#6DA04E" />
       <Prism outline={lipOuter} holes={[lipInner]} y0={-0.02} y1={0.05} color={STONE} />
-      <Prism outline={skirt} y0={-ISLAND.cap - ISLAND.skirt} y1={-ISLAND.cap} bottomScale={ISLAND.taper} color="#5D4232" />
+      {!grounded && <Prism outline={skirt} y0={-ISLAND.cap - ISLAND.skirt} y1={-ISLAND.cap} bottomScale={ISLAND.taper} color="#5D4232" />}
       <Prism outline={terrace} y0={-0.01} y1={TERRACE} color="#64974A" />
-      <FlankRocks seed={SEED} R={R} skirtH={ISLAND.skirt} n={4} color="#7E7468" />
+      {!grounded && <FlankRocks seed={SEED} R={R} skirtH={ISLAND.skirt} n={4} color="#7E7468" />}
     </group>
   );
 }
@@ -188,10 +189,10 @@ function Path({ from, to }: { from: [number, number]; to: [number, number] }) {
   return <Box size={[0.13, 0.012, len]} pos={[(from[0] + to[0]) / 2, 0.006, (from[1] + to[1]) / 2]} rot={[0, Math.atan2(dx, dz), 0]} color="#E8DFC9" shadow={false} />;
 }
 
-export function GeorgiaTechIsland() {
+export function GeorgiaTechIsland({ grounded = false }: { grounded?: boolean }) {
   return (
     <group>
-      <CampusBase />
+      <CampusBase grounded={grounded} />
       <group rotation={[0, FRONT, 0]}>
         <group position={[-0.15, TERRACE, -0.55]}>
           <Hall />
