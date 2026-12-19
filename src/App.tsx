@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FocusCanvas, IslandCanvas, IslandTile, type IslandId } from './components/IslandViews';
+import { FocusCanvas, IslandTile, type IslandId } from './components/IslandViews';
 import { RichText } from './components/RichText';
 import { PROFILE, RESUME, SECTION_LABEL, type ResumeEntry, type Section } from './data/resume';
 
@@ -286,7 +286,6 @@ export default function App() {
 
   return (
     <>
-      {webgl && !list && !entry && <IslandCanvas />}
       <SiteHeader />
       <main className="page">
         <Hero list={list} setList={setList} />

@@ -185,7 +185,8 @@ var NAV = [
 ];
 /* the dismissible strip above the header; set to null to turn it off.
    `id` names the dismissal, so a new banner shows again for everyone. */
-var BANNER = { id:'pokemon-run', text:'Check out my game here!', href:'https://1129chengyuan.github.io/pokemon-battle-royale/run.html' };
+/* none for now; e.g. { id:'pokemon-run', text:'Check out my game here!', href:'https://…' } */
+var BANNER = null;
 function mountBanner(){
   if(!BANNER) return;
   var KEY = 'banner-dismissed:'+BANNER.id;
@@ -236,7 +237,7 @@ function mountChrome(){
     var crumb = document.createElement('a');
     crumb.className = 'crumb'; crumb.href = R+'projects/index.html'; crumb.textContent = '← All case studies';
     main.insertBefore(crumb, main.firstChild);
-    var i = PROJECTS.indexOf(p), prev = PROJECTS[i-1], next = PROJECTS[i+1];
+    var order = byDate(), i = order.indexOf(p), prev = order[i-1], next = order[i+1];
     var pager = document.createElement('nav');
     pager.className = 'pager'; pager.setAttribute('aria-label','More case studies');
     pager.innerHTML =
@@ -254,9 +255,14 @@ var ARROW = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h10.5 M9
 /* one article per project: a ruled kicker (number · started · status), its
    island snapshot (if it has one), name, category, description, headline
    numbers, tags, and links on. The pills above filter by `topic`. */
+/* case studies newest first (by start month), for the list and the prev/next links */
+function byDate(){
+  return PROJECTS.slice().sort(function(a, b){ return a.started < b.started ? 1 : a.started > b.started ? -1 : 0; });
+}
+
 function renderCaseStudies(){
   var el = $('#studies'); if(!el) return;
-  el.innerHTML = PROJECTS.map(function(p, i){
+  el.innerHTML = byDate().map(function(p, i){
     var n = (i+1 < 10 ? '0' : '')+(i+1);
     var when = monthYear(p.started)+' · '+(p.status==='done' ? 'Shipped' : 'In progress');
     var role = (p.related||[]).map(function(r){ return ROLES.filter(function(x){ return x.id===r[0]; })[0]; }).filter(Boolean)[0];

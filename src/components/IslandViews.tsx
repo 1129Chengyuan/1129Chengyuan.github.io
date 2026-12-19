@@ -1,6 +1,6 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode, type RefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Environment, Lightformer, OrbitControls, PerspectiveCamera, View } from '@react-three/drei';
+import { Environment, Lightformer, OrbitControls } from '@react-three/drei';
 import { Box3, Sphere, Vector3, type Group, type PerspectiveCamera as PerspCam } from 'three';
 import type { ResumeEntry } from '../data/resume';
 import { createGlowTexture } from '../scene/textures';
@@ -12,9 +12,10 @@ import { KalshiIsland } from '../scene/dioramas/KalshiIsland';
 import { GeorgiaTechIsland } from '../scene/dioramas/GeorgiaTechIsland';
 
 /*
- * The islands on the page. Every tile draws its island into its own box via
- * drei <View>, all through one transparent canvas fixed behind the page (so
- * there is one WebGL context however many tiles there are). Each view frames
+ * The islands on the page. Every tile has its own small canvas inside the
+ * page, so it scrolls with its text (one canvas fixed behind the page lagged
+ * a frame behind the browser's scrolling); a tile off screen stops
+ * rendering. Each tile frames
  * its island from its bounding sphere, so islands of any height fill their
  * tile alike. The zoomed-in focus view has its own canvas, where the island
  * turns slowly and can be dragged round.
@@ -145,30 +146,31 @@ function TileIsland({ id, hot, index }: { id: IslandId; hot: boolean; index: num
   );
 }
 
-/** A tile's 3D box: put it where the island should appear; the island is drawn there. */
+/** A tile's 3D box: its own canvas, rendering only while it is on screen. */
 export function IslandTile({ id, hot, index, className }: { id: IslandId; hot: boolean; index: number; className?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([en]) => setVisible(en.isIntersecting), { rootMargin: '120px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   return (
-    <View className={className}>
-      <PerspectiveCamera makeDefault fov={FOV} />
-      <Lights />
-      <TileIsland id={id} hot={hot} index={index} />
-    </View>
-  );
-}
-
-/** The one shared canvas behind the page that every IslandTile draws through. */
-export function IslandCanvas() {
-  return (
-    <Canvas
-      className="island-canvas"
-      shadows="percentage"
-      dpr={[1, 2]}
-      gl={{ alpha: true, antialias: true }}
-      camera={{ fov: FOV }}
-      eventSource={document.getElementById('root')!}
-    >
-      <View.Port />
-    </Canvas>
+    <div ref={box} className={className}>
+      <Canvas
+        frameloop={visible ? 'always' : 'never'}
+        shadows="percentage"
+        dpr={[1, 2]}
+        gl={{ alpha: true, antialias: true }}
+        camera={{ fov: FOV }}
+        style={{ pointerEvents: 'none' }}
+      >
+        <Lights />
+        <TileIsland id={id} hot={hot} index={index} />
+      </Canvas>
+    </div>
   );
 }
 

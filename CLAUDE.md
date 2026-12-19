@@ -43,10 +43,12 @@ their text only.
   large and turning right; stacked on phones); `← Back to overview` or Esc
   returns to that tile. Spacing is fluid (`--pad`, `--gap`, `--gap-sm` and
   the tile height are `clamp()`s on the window width).
-- `src/components/IslandViews.tsx` — the 3D. One transparent canvas fixed
-  behind the page (`IslandCanvas`, `View.Port`); each tile's `IslandTile` is
-  a drei `View`, so every island draws into its own tile box through that
-  one WebGL context, with its own camera framed from the island's bounding
+- `src/components/IslandViews.tsx` — the 3D. Each tile's `IslandTile` is
+  its own small canvas inside the page, so it scrolls with its text (a
+  single canvas fixed behind the page, drawing every tile through drei
+  `View`s, lagged visibly behind scrolling); a tile off screen stops
+  rendering (IntersectionObserver → `frameloop="never"`). Each frames its
+  island with its own camera from the island's bounding
   sphere (so tall and flat islands fill their tiles alike). Idle bob; hover
   lifts and grows it. The focus view has its own canvas (`FocusCanvas`)
   where the island turns slowly and can be dragged round (drei

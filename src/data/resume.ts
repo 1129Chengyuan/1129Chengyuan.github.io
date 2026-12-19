@@ -142,7 +142,7 @@ export const RESUME: ResumeEntry[] = [
       '**89x** faster reads (**15,515 reads/sec**) from Bloom filters, sparse indexes, and a block cache; **52,874 writes/sec**.',
     ],
     links: [
-      { label: 'Case study', href: './projects/smalldb.html' },
+      { label: 'Read case study', href: './projects/smalldb.html' },
       { label: 'Source on GitHub', href: 'https://github.com/1129Chengyuan/SmallDB' },
     ],
     island: 'SmallDB LSM-tree vault',
@@ -165,7 +165,7 @@ export const RESUME: ResumeEntry[] = [
       'Polls **175K+** active Kalshi markets, capturing **1M+ trades/day** within a **20 req/s** rate limit.',
       '**Zero** duplicate or lost trades via atomic checkpoint markers, verified under simulated process kills.',
     ],
-    links: [{ label: 'Case study', href: './projects/predictmarket.html' }],
+    links: [{ label: 'Read case study', href: './projects/predictmarket.html' }],
     island: 'Kalshi data lakehouse',
     label: 'Kalshi Data Lakehouse',
     blurb: 'Async ETL & Live Pipeline',

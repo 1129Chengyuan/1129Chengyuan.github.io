@@ -34,7 +34,6 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
 svg { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 
 /* the canvas every island tile draws through: fixed behind the page */
-.island-canvas { position: fixed !important; inset: 0; z-index: 0; pointer-events: none; }
 .site-head, .page, .site-foot { position: relative; z-index: 1; }
 
 /* pills: header nav */
