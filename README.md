@@ -1,12 +1,26 @@
 # Portfolio site
 
-Static multi-page site. No build step, no dependencies. Open `index.html` in a
-browser, or drop the whole folder on GitHub Pages / Netlify / Vercel.
+The home page is the original cream-style site with a gallery of low-poly 3D
+islands, one per resume entry (Vite + React + React Three Fiber). The resume copy lives in
+`src/data/resume.ts`; the islands are in `src/scene/dioramas/`. Everything is
+procedural geometry, so there are no model files to manage:
+
+```
+npm install
+npm run dev      # local dev server
+npm run build    # production build into dist/
+```
+
+Pushing to `main` deploys via `.github/workflows/deploy.yml`. One-time setup:
+in the repo's Settings → Pages, set **Source** to **GitHub Actions**.
+
+The older static pages below now live in `public/` (Vite copies them into the
+build untouched); paths in the rest of this file are relative to `public/`.
 
 ## Structure
 
 ```
-index.html            home — the 3D ontology (roles, projects, skills)
+ontology.html         the previous home page — the 3D ontology
 about.html            about, roles, skills, contact (#contact)
 projects/index.html   case-study grid
 projects/*.html       one case study per project

@@ -81,15 +81,16 @@ var PROJECTS = [
     related:[['lidar','Built at']],
     roadmap:'profile the batched controller at larger batch sizes to find where GPU scaling stops' },
 
-  { id:'portfolio', name:'This Site', file:'portfolio.html', status:'done',
-    cat:'portfolio · JavaScript + three.js',
-    desc:'An interactive 3D map of my roles, projects, and skills and how they connect, with a short case study for each project. Plain HTML, CSS, and JavaScript, no build step.',
-    stats:[['PAGES','8'],['STATUS','deployed']], pos:{x:165,y:-10},
-    gh:'https://github.com/1129Chengyuan/1129Chengyuan.github.io',
-    started:'2026-04',
-    tags:['HTML','CSS','JavaScript','GitHub Pages'],
-    skills:['JavaScript','Git'],
-    roadmap:'keep every new project entry data-driven instead of hand-wiring another page' }
+  /* private repo: gh stays null */
+  { id:'pokemon-run', name:'Pokémon Kanto Run', file:'pokemon-run.html', status:'done',
+    cat:'browser game · JavaScript, vibecoded',
+    desc:'A roguelite through the start of Pokémon FireRed, from Oak’s Lab to Brock, played in the browser. Pick a path across real routes and towns; every fight is a real-time battle where attacks travel and can be dodged.',
+    stats:[['BATTLES','real-time'],['STATUS','playable']], pos:{x:165,y:-10}, gh:null,
+    play:'https://1129chengyuan.github.io/pokemon-battle-royale/run.html',
+    started:'2026-10',
+    tags:['JavaScript','Canvas','GitHub Pages'],
+    skills:['JavaScript'],
+    roadmap:'carry the run past Brock into the next stretch of Kanto' }
 ];
 
 /* ROLES: jobs and positions, from the resume. `skills` names entries in SKILLS. */
@@ -167,6 +168,23 @@ var NAV = [
   ['index.html', 'Home', 'home'],
   ['about.html', 'About', 'about']
 ];
+/* the dismissible strip above the header; set to null to turn it off.
+   `id` names the dismissal, so a new banner shows again for everyone. */
+var BANNER = { id:'pokemon-run', text:'Check out my game here!', href:'https://1129chengyuan.github.io/pokemon-battle-royale/run.html' };
+function mountBanner(){
+  if(!BANNER) return;
+  var KEY = 'banner-dismissed:'+BANNER.id;
+  try { if(localStorage.getItem(KEY)) return; } catch(e){}
+  var bar = document.createElement('div');
+  bar.className = 'site-banner';
+  bar.innerHTML = '<a href="'+BANNER.href+'" target="_blank" rel="noopener">'+BANNER.text+' &rarr;</a>'+
+    '<button type="button" aria-label="Dismiss">&times;</button>';
+  bar.querySelector('button').addEventListener('click', function(){
+    bar.remove();
+    try { localStorage.setItem(KEY, '1'); } catch(e){}
+  });
+  document.body.insertBefore(bar, document.body.firstChild);
+}
 function currentProject(){
   return PROJECTS.filter(function(p){ return p.id === PAGE || p.file === PAGE + '.html'; })[0];
 }
@@ -185,6 +203,7 @@ function mountChrome(){
       '</nav>'+
     '</div>';
   document.body.insertBefore(header, document.body.firstChild);
+  mountBanner();
 
   var foot = document.createElement('footer');
   foot.className = 'site-foot' + (PAGE==='home' ? ' wide' : '');

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pokémon Kanto Run — Cheng-Yuan Li</title>
+<meta name="description" content="A roguelite through the start of Pokémon FireRed, played in the browser, with real-time battles where attacks travel and can be dodged.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f2321'/%3E%3Cellipse cx='16' cy='18' rx='9' ry='4.5' fill='%23a5ebc8'/%3E%3Crect x='12' y='8' width='8' height='9' rx='1.5' fill='%23ffffff'/%3E%3C/svg%3E">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Pokémon Kanto Run — Cheng-Yuan Li">
+<meta property="og:description" content="A roguelite through the start of Pokémon FireRed, played in the browser, with real-time battles where attacks travel and can be dodged.">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Pokémon Kanto Run — Cheng-Yuan Li">
+<meta name="twitter:description" content="A roguelite through the start of Pokémon FireRed, played in the browser, with real-time battles where attacks travel and can be dodged.">
+<meta name="theme-color" content="#f7f7f4">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/chrome.css?v=20261025">
+<link rel="stylesheet" href="../assets/site.css?v=20261025">
+<script>window.SITE_ROOT="../";window.SITE_PAGE="pokemon-run";</script>
+</head>
+<body>
+
+<main>
+
+<div style="display:flex;align-items:center;gap:15px;margin-bottom:6px;">
+  <div class="ico lg" aria-hidden="true">&#9673;</div>
+  <div>
+    <h1>Pok&eacute;mon Kanto Run</h1>
+    <div style="font-size:12px;color:var(--green);">browser game &middot; JavaScript, vibecoded &middot; Oct 2026</div>
+  </div>
+</div>
+
+<div id="p-timeline"></div>
+
+<div id="pane-ov" class="pane on">
+  <section class="cs">
+    <h2>What it is</h2>
+    <p>A roguelite through the first stretch of Pok&eacute;mon FireRed, from Oak&rsquo;s Lab to Brock. You pick a starter, then a path across a branching map of real routes, trainers, and towns. Your Pok&eacute;mon level up, learn moves, and evolve, and wild ones can join you. Lose every Pok&eacute;mon and the run is over.</p>
+  </section>
+
+  <section class="cs">
+    <h2>How it plays</h2>
+    <p>Battles are real-time instead of turn-based. They follow Gen 2&rsquo;s rules, but both sides move around the arena: moves run on cooldowns instead of PP, and attacks physically travel, so they can be dodged.</p>
+    <p class="tech"><b>Under the hood:</b> plain JavaScript drawing to a canvas. FireRed&rsquo;s maps and battle interface are decoded in the browser from the raw files of the pret/pokefirered decompilation (indexed PNG tiles, palettes, and metatiles), and Pok&eacute;mon sprites come from PMD SpriteCollab.</p>
+  </section>
+
+  <section class="cs">
+    <h2>Tech stack</h2>
+    <div class="tags"><span>JavaScript</span><span>Canvas</span><span>GitHub Pages</span></div>
+  </section>
+
+  <section class="cs">
+    <h2>What I&rsquo;d do next</h2>
+    <div id="p-roadmap"></div>
+  </section>
+
+  <section class="cs">
+    <h2>Links</h2>
+    <div class="links">
+      <a class="btn primary" href="https://1129chengyuan.github.io/pokemon-battle-royale/run.html" target="_blank" rel="noopener">play the game &#8599;</a>
+      <a class="btn" id="src-link" target="_blank" rel="noopener">view source on GitHub &#8599;</a>
+    </div>
+  </section>
+</div>
+
+</main>
+
+<script src="../assets/site.js?v=20261025"></script>
+</body>
+</html>

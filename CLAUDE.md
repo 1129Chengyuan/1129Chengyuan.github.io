@@ -4,17 +4,72 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A static, dependency-free multi-page portfolio site. No build step, no package
-manager, no tests. To develop: open `index.html` in a browser, or serve the
-folder (`python3 -m http.server`). Deploys by dropping the folder on GitHub
-Pages / Netlify / Vercel.
+Two parts:
 
-## Architecture
+1. **The home page: a 3D isometric city** (Vite + React + TypeScript +
+   React Three Fiber). Source in `src/`, entry `index.html` at the repo root.
+   `npm install`, then `npm run dev` to develop, `npm run build` to build into
+   `dist/`. `.github/workflows/deploy.yml` builds and deploys `dist/` to GitHub
+   Pages on every push to `main` (Pages source must be set to "GitHub Actions").
+2. **The legacy static pages** (About, case studies, the old ontology at
+   `ontology.html`, resume PDF) live unchanged in `public/`, which Vite copies
+   into the build as-is. They still use the conventions below; the paths below
+   are relative to `public/`.
 
-The home page (`index.html`) is a 3D ontology: me, my roles, and my projects as
+## The home page (`src/`)
+
+The site's original warm-cream style (Inter + JetBrains Mono, hairline
+boxes, purple role / blue project pills) on `#F4EFE6`: the shared header
+(Home · About · Resume), a one-line intro with a **List view** toggle, the
+four-group skill matrix, and a gallery of six hand-built low-poly floating
+islands, one per resume entry. **100% procedural** (three.js geometry +
+`CanvasTexture`s; no `.glb` or image files). Without WebGL the gallery is a
+row of pills.
+
+- `src/data/resume.ts` — **`RESUME`** (ordered: Capstone, Delta, GFS,
+  SmallDB, Kalshi, Georgia Tech) and **`PROFILE`**. Per entry: `id` picks its
+  island; `label` (+ `blurb` for roles) is its pill, `short` the pill on
+  phones; `metrics` (or `focus`, for roles not started) head its detail
+  panel. Wrap key numbers in `**double asterisks**` to bold them.
+- `src/data/skills.ts` — the skill matrix (`SKILL_GROUPS`, the same four
+  groups as `SKILLS` in `public/assets/site.js`) and `ENTRY_SKILLS`, which
+  islands use which skill. Hovering a skill lifts its islands and dims the
+  rest; hovering or opening an island lights its skills. Unused skills are
+  dashed.
+- `src/App.tsx` — the page: header, intro, skill matrix, stage, detail panel
+  (`← Back to overview`, or Esc), read-more row, footer, list view.
+- `src/components/Gallery.tsx` — the canvas (transparent, over the cream):
+  islands on a 3 × 2 grid (2 × 3 under 640 px), each with a soft contact
+  shadow; daylight studio lights (local light panels, not drei's CDN
+  presets). Clicking an island focuses it: the camera eases in, the others
+  sink away, and it revolves right of the panel. No orbit controls, so page
+  scrolling is never caught. Label pills are plain DOM buttons positioned each
+  frame by projecting a point under each island (not drei `Html`, which
+  raced React's commit when mounted inside the canvas).
+- `src/scene/islandHelpers.tsx` — the shared low-poly language: `rim` +
+  `prismGeometry`/`Prism` (irregular faceted solids, wedges, rings with
+  holes), `IslandBase` (cap on a tapered skirt with embedded boulders),
+  `TieredPine`, `DeciduousTree`, `Boulder`, `PostLantern`, `FramedWindow`
+  (recessed in a real trim frame), `GableRoof`, `Deck`, `Sign`,
+  `BoxInstances`. y = 0 is the top of the island cap; `FRONT` (the +x/+z
+  diagonal) faces the default camera.
+- `src/scene/dioramas/` — one island per entry.
+- `src/scene/textures.ts` — cached textures: signs, runway, brick, clock
+  dial, paving, glow.
+- `src/hero/` + `hero.html` — an earlier standalone diorama (Kalshi
+  lakehouse), built as a second Vite entry.
+- `archive/` — earlier home pages (the kit-based city and the procedural
+  city grid with its HUD and campus data); outside `src/` and `public/`, so
+  neither compiled nor deployed. Safe to delete.
+- All animation runs in `useFrame` against refs; no React state per frame.
+- `vite.config.ts` uses `base: './'` so asset paths work under any repo name.
+
+## Legacy static pages (`public/`)
+
+The old home page (now `public/ontology.html`) is a 3D ontology: me, my roles, and my projects as
 line-art objects on a slab (three.js, loaded from a CDN via an import map),
 with typed links between them and lines up to resume-skill panels. Its scene
-and page-specific styles live in `index.html` + `assets/ontology.js`.
+and page-specific styles live in `ontology.html` + `assets/ontology.js`.
 
 Every page, home included, gets the same persistent header nav and footer from
 `mountChrome()` in `assets/site.js` (styles in `assets/chrome.css`, loaded by
@@ -60,7 +115,7 @@ how the shared code knows where it is and how to build relative links:
 
 ## Cache busting
 
-CSS/JS are linked with a `?v=YYYYMMDD` query string (e.g.
+(Legacy pages only; Vite fingerprints the park's files itself.) CSS/JS are linked with a `?v=YYYYMMDD` query string (e.g.
 `site.css?v=20260723`). When you change `assets/site.css` or `assets/site.js`,
 bump this version on **every** page that references them, or browsers serve
 stale assets.
@@ -68,7 +123,7 @@ stale assets.
 ## Notes for edits
 
 - Shared styling is in `assets/site.css`; shared behavior and all data in
-  `assets/site.js`. The home page's scene is `assets/ontology.js`.
+  `assets/site.js`. The old ontology scene is `assets/ontology.js`.
 - Removing a project means deleting both its `PROJECTS` entry and its
   `projects/*.html` file.
 - See `README.md` for user-facing editing notes (adding a resume link,

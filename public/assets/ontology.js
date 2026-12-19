@@ -28,11 +28,11 @@ const STATUS_CSS = { done: 'var(--done)', wip: 'var(--wip)' };
 const LAYOUT = {
   lidar: [-80, -30], 'gatech-ta': [-46, -42], astar: [-12, -46], gfs: [28, -42],
   you: [-8, 2],
-  'hector-mpc': [-82, 24], smalldb: [-44, 32], predictmarket: [-6, 36], portfolio: [36, 32], 'dataform-slots-optimization': [58, -4]
+  'hector-mpc': [-82, 24], smalldb: [-44, 32], predictmarket: [-6, 36], 'pokemon-run': [36, 32], 'dataform-slots-optimization': [58, -4]
 };
 const MODEL = {
   you: 'person', gfs: 'truck', 'gatech-ta': 'techTower', astar: 'tower', lidar: 'robotArm',
-  smalldb: 'database', predictmarket: 'candles', portfolio: 'monitor', 'dataform-slots-optimization': 'cloud', 'hector-mpc': 'biped'
+  smalldb: 'database', predictmarket: 'candles', 'pokemon-run': 'pokeball', 'dataform-slots-optimization': 'cloud', 'hector-mpc': 'biped'
 };
 const ROLE_VERB = { gfs: 'Interned at', 'gatech-ta': 'Teaches at', astar: 'Researched at', lidar: 'Researched at' };
 
@@ -97,6 +97,7 @@ function openCard(n) {
     const p = n.p;
     if (p.roadmap) html += `<p class="next">${esc(p.roadmap)}</p>`;
     html += `<div class="actions"><a class="primary" href="${R}projects/${esc(p.file)}">read the case study &rarr;</a>` +
+      (p.play ? `<a href="${esc(p.play)}" target="_blank" rel="noopener">play &#8599;</a>` : '') +
       (p.gh ? `<a href="${esc(p.gh)}" target="_blank" rel="noopener">source</a>` : `<a class="disabled" aria-disabled="true">source not published</a>`) + `</div>`;
   } else if (n.type === 'person') {
     html += `<div class="actions"><a class="primary" href="${R}about.html">about me &rarr;</a><a href="${R}assets/resume.pdf" target="_blank" rel="noopener">resume</a></div>`;
@@ -328,16 +329,33 @@ function buildScene() {
       arc(...L, 1.04, 2.67, 37, 233, YELLOW, 1.36);    // left lobe, in front of the red arch
       return { g };
     },
-    monitor() {                                 // This site
+    pokeball() {                                // Pokémon Kanto Run: a FireRed-style pixel Poké Ball, one cube per pixel
       const g = new THREE.Group();
-      g.add(part(B(3.6, 0.3, 2.6), GREY, 0, 0.15, 0));
-      g.add(part(B(0.6, 2.4, 0.6), WHITE, 0, 1.5, -0.2));
-      const scr = new THREE.Group(); scr.position.set(0, 5, 0); scr.rotation.x = -0.08; g.add(scr);
-      scr.add(part(B(7.6, 4.9, 0.5), WHITE));
-      scr.add(part(B(6.9, 4.2, 0.06), MINT, 0, 0, 0.27, { edges: false }));
-      [-2.2, 0, 2.2].forEach(x => scr.add(part(B(1.9, 1.5, 0.06), WHITE, x, 0.7, 0.32)));
-      [-1.1, -1.6].forEach((y, i) => scr.add(part(B(i ? 3.4 : 5.6, 0.22, 0.06), WHITE, i ? -1.1 : 0, y, 0.32, { edges: false })));
-      return { g };
+      const SPRITE = [
+        '.....XXXX.....',
+        '...XXRRRRXX...',
+        '..XRHRRRRRRX..',
+        '.XRHRRRRRRRRX.',
+        '.XRRRRRRRRRRX.',
+        'XRRRRXXXXRRRRX',
+        'XXXXXWWWWXXXXX',
+        'XXXXXWWWWXXXXX',
+        'XWWWWXXXXWWWWX',
+        '.XWWWWWWWWWGX.',
+        '.XWWWWWWWWGGX.',
+        '..XWWWWWWGGX..',
+        '...XXWWWWXX...',
+        '.....XXXX.....'
+      ];
+      const PX = 0.55, DEPTH = 1.6, N = SPRITE.length;
+      const COL = { X: new THREE.MeshLambertMaterial({ color: INK }), R: new THREE.MeshLambertMaterial({ color: 0xd97a6e }),
+        H: new THREE.MeshLambertMaterial({ color: 0xf2c3bc }), W: WHITE, G: GREY };
+      const px = B(PX, PX, DEPTH);
+      SPRITE.forEach((row, y) => [...row].forEach((c, x) => {
+        if (COL[c]) g.add(part(px, COL[c], (x - (row.length - 1) / 2) * PX, (N - 1 - y) * PX + PX / 2 + 0.5, 0, { edges: false }));
+      }));
+      g.add(part(B(3.2, 0.5, 2.2), GREY, 0, 0.25, 0));
+      return { g, face: true };                   // a sprite: always turned square to the camera
     },
     robotArm() {                                // Georgia Tech robotics lab: a jointed arm on a base
       const g = new THREE.Group();
