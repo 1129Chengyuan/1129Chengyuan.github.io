@@ -1,17 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Gallery, ISLAND_ENTRIES, type IslandId } from './components/Gallery';
+import { FocusCanvas, IslandCanvas, IslandTile, type IslandId } from './components/IslandViews';
 import { RichText } from './components/RichText';
-import { PROFILE, RESUME, SECTION_LABEL, type ResumeEntry } from './data/resume';
+import { PROFILE, RESUME, SECTION_LABEL, type ResumeEntry, type Section } from './data/resume';
 
 /*
- * The home page, in the site's warm-cream style: the shared header, a
- * one-line intro with the List view toggle, the island gallery (experience
- * row, projects row, Georgia Tech under Education), the read-more row and
- * the footer. Clicking an island (or its label, or a list row) focuses it:
- * the island revolves on the right and its detail panel opens on the left.
+ * The home page, a centred editorial layout on warm cream: the header (Home ·
+ * About · Case studies, and a dark Resume pill), a hero (kicker, serif
+ * headline, one line, and a 3D Islands / List view switch), then the islands
+ * in three ruled sections (experience, projects, education), each island a
+ * live 3D model over its title, subtitle and a short rule. The list view
+ * swaps the islands for plain rows. Clicking an island or a row zooms in: the
+ * sections give way to its detail card on the left and the island, large and
+ * slowly turning (drag to turn it), on the right; Back or Esc returns to the
+ * tile. Then three read-more links and the footer.
  */
 
-type Id = ResumeEntry['id'];
+const SECTIONS: { id: Section; label: string }[] = [
+  { id: 'experience', label: 'Experience' },
+  { id: 'projects', label: 'Projects' },
+  { id: 'education', label: 'Education' },
+];
+
 
 function hasWebGL(): boolean {
   try {
@@ -22,18 +31,28 @@ function hasWebGL(): boolean {
   }
 }
 
-function useMedia(query: string) {
-  const [on, setOn] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const m = window.matchMedia(query);
-    const fn = () => setOn(m.matches);
-    m.addEventListener('change', fn);
-    return () => m.removeEventListener('change', fn);
-  }, [query]);
-  return on;
-}
-
 const external = (href: string) => (href.startsWith('http') ? { target: '_blank', rel: 'noopener' } : {});
+const tileTitle = (e: ResumeEntry) => (e.section === 'education' ? e.title : e.label);
+
+/* small line icons standing in for the design's Material Symbols (no icon font to load) */
+const Icon = {
+  cube: (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M8 1.8 13.5 5v6L8 14.2 2.5 11V5Z M2.5 5 8 8.2 13.5 5 M8 8.2v6" />
+    </svg>
+  ),
+  list: (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <rect x="2.2" y="3" width="11.6" height="10" rx="1.2" />
+      <path d="M2.2 6.4h11.6 M2.2 9.6h11.6 M5.4 3v10" />
+    </svg>
+  ),
+  arrow: (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M2.5 8h10.5 M9 4l4 4-4 4" />
+    </svg>
+  ),
+};
 
 function SiteHeader() {
   return (
@@ -42,12 +61,17 @@ function SiteHeader() {
         <a className="brand" href="./index.html">
           {PROFILE.name}
         </a>
-        <nav aria-label="Site">
-          <a className="cur" aria-current="page" href="./index.html">
+        <nav aria-label="Primary navigation">
+          <a className="pill cur" aria-current="page" href="./index.html">
             Home
           </a>
-          <a href="./about.html">About</a>
-          <a href={PROFILE.resumePdf} target="_blank" rel="noopener">
+          <a className="pill" href="./about.html">
+            About
+          </a>
+          <a className="pill" href="./projects/index.html">
+            Case studies
+          </a>
+          <a className="pill primary" href={PROFILE.resumePdf} target="_blank" rel="noopener">
             Resume
           </a>
         </nav>
@@ -59,191 +83,223 @@ function SiteHeader() {
 function SiteFooter() {
   return (
     <footer className="site-foot">
-      <span>{PROFILE.name} · Georgia Tech</span>
-      <span>
-        {PROFILE.links.map((l, i) => (
-          <span key={l.href}>
-            {i > 0 && ' · '}
-            <a href={l.href} {...external(l.href)}>
+      <div className="inner">
+        <span>{PROFILE.name} · Georgia Tech</span>
+        <span className="links">
+          {PROFILE.links.map((l) => (
+            <a key={l.href} href={l.href} {...external(l.href)}>
               {l.label}
             </a>
-          </span>
-        ))}
-      </span>
+          ))}
+        </span>
+      </div>
     </footer>
   );
 }
 
-function DetailPanel({ e, onBack, mode }: { e: ResumeEntry; onBack: () => void; mode: 'overlay' | 'inline' | 'modal' }) {
-  const back = useRef<HTMLButtonElement>(null);
-  useEffect(() => back.current?.focus({ preventScroll: true }), [e.id]);
+function Hero({ list, setList }: { list: boolean; setList: (v: boolean) => void }) {
   return (
-    <aside className={'panel ' + mode} aria-label={e.title} role={mode === 'modal' ? 'dialog' : undefined} aria-modal={mode === 'modal' || undefined}>
-      <button type="button" className="back" ref={back} onClick={onBack}>
-        {mode === 'modal' ? '× Close' : '← Back to overview'}
-      </button>
-      <p className="cat">
-        <i className={`dot ${e.section}`} aria-hidden="true" />
-        {SECTION_LABEL[e.section]}
-        {e.isUpcoming && <span className="upcoming">Upcoming</span>}
-      </p>
-      <h2>{e.title}</h2>
-      <p className="org">{e.role}</p>
-      <p className="when">{[e.dates, e.place].filter(Boolean).join(' · ')}</p>
-      {e.metrics && (
-        <div className="stats">
-          {e.metrics.map((m) => (
-            <div key={m.label}>
-              <b>{m.value}</b>
-              <span>{m.label}</span>
-            </div>
-          ))}
-        </div>
-      )}
-      {!e.metrics && e.focus && <p className="next">Focus: {e.focus}</p>}
-      <ul className="bullets">
-        {e.bullets.map((b) => (
-          <li key={b}>
-            <RichText text={b} />
-          </li>
-        ))}
-      </ul>
-      <p className="stack">
-        <span>{e.section === 'education' ? 'Coursework' : 'Stack'}</span>
-        {e.tags.join(' · ')}
-      </p>
-      {e.links && (
-        <div className="actions">
-          {e.links.map((l, i) => (
-            <a key={l.href} className={i === 0 ? 'primary' : ''} href={l.href} {...external(l.href)}>
-              {l.label}
-            </a>
-          ))}
-        </div>
-      )}
-    </aside>
+    <section className="hero">
+      <span className="kicker">Georgia Tech CS · Atlanta, GA</span>
+      <h1>Backend systems, cloud data, and pipelines.</h1>
+      <p>Click any floating island to inspect architecture, role impact, and write-ups.</p>
+      <div className="switch" role="tablist" aria-label="Portfolio view mode">
+        <button type="button" role="tab" aria-selected={!list} onClick={() => setList(false)}>
+          {Icon.cube}
+          3D Islands
+        </button>
+        <button type="button" role="tab" aria-selected={list} onClick={() => setList(true)}>
+          {Icon.list}
+          List view
+        </button>
+      </div>
+    </section>
   );
 }
 
-function ListView({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (id: Id) => void }) {
+function Islands({ webgl, hot, setHot, onOpen }: { webgl: boolean; hot: IslandId | null; setHot: (id: IslandId | null) => void; onOpen: (id: IslandId) => void }) {
+  let index = 0;
   return (
-    <section className={'list' + (open ? ' open' : '')} aria-label="All roles and projects" aria-hidden={!open}>
-      <button type="button" className="list-close" onClick={onClose} aria-label="Close list view" tabIndex={open ? 0 : -1}>
-        ×
-      </button>
-      <div className="list-inner">
-        <h2>Roles and projects</h2>
-        <ol>
-          {RESUME.map((e) => (
-            <li key={e.id}>
-              <button type="button" onClick={() => onPick(e.id)} tabIndex={open ? 0 : -1}>
-                <span>
-                  <b>{e.title}</b>
-                  <small>{e.role}</small>
-                </span>
-                <em>{e.dates}</em>
-              </button>
+    <div className="islands">
+      {SECTIONS.map((sec) => {
+        const items = RESUME.filter((e) => e.section === sec.id);
+        return (
+          <section key={sec.id} className={`island-section ${sec.id}`} aria-labelledby={`sec-${sec.id}`}>
+            <div className="ruled">
+              <span />
+              <h2 id={`sec-${sec.id}`}>{sec.label}</h2>
+              <span />
+            </div>
+            <div className={`tiles n${items.length}`}>
+              {items.map((e) => (
+                <button
+                  key={e.id}
+                  data-id={e.id}
+                  type="button"
+                  className="tile"
+                  onClick={() => onOpen(e.id)}
+                  onPointerEnter={() => setHot(e.id)}
+                  onPointerLeave={() => setHot(null)}
+                  onFocus={() => setHot(e.id)}
+                  onBlur={() => setHot(null)}
+                >
+                  {webgl ? <IslandTile id={e.id} hot={hot === e.id} index={index++} className="tile-3d" /> : <span className="tile-3d" aria-hidden="true" />}
+                  <span className="tile-text">
+                    <b>{tileTitle(e)}</b>
+                    <small>{e.blurb}</small>
+                  </span>
+                  <span className="rule" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function ListView({ onOpen }: { onOpen: (id: IslandId) => void }) {
+  return (
+    <div className="list" aria-label="All roles and projects">
+      {RESUME.map((e) => (
+        <button key={e.id} data-id={e.id} type="button" className="row" onClick={() => onOpen(e.id)}>
+          <span className="what">
+            <b>{e.title}</b>
+            <small>{e.role}</small>
+          </span>
+          <span className="when">{e.dates}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ReadMore() {
+  const items = [
+    { title: 'Case studies', sub: 'Architecture write-ups', href: './projects/index.html' },
+    { title: 'About', sub: 'How I think about systems', href: './about.html' },
+    { title: 'Resume', sub: 'One-page PDF', href: PROFILE.resumePdf, blank: true },
+  ];
+  return (
+    <nav className="more" aria-label="Read more">
+      {items.map((it) => (
+        <a key={it.title} href={it.href} {...(it.blank ? { target: '_blank', rel: 'noopener' } : {})}>
+          <span>
+            <b>{it.title}</b>
+            <small>{it.sub}</small>
+          </span>
+          {Icon.arrow}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+/** The zoomed-in view of one entry: its detail card, and its island large beside it. */
+function Focus({ e, webgl, onBack }: { e: ResumeEntry; webgl: boolean; onBack: () => void }) {
+  const back = useRef<HTMLButtonElement>(null);
+  const root = useRef<HTMLElement>(null);
+  useEffect(() => {
+    back.current?.focus({ preventScroll: true });
+    root.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [e.id]);
+  return (
+    <section className={'focus' + (webgl ? '' : ' flat')} ref={root} aria-label={e.title}>
+      <aside className="panel">
+        <button type="button" className="back" ref={back} onClick={onBack}>
+          ← Back to overview
+        </button>
+        <p className="cat">
+          <i className={`dot ${e.section}`} aria-hidden="true" />
+          {SECTION_LABEL[e.section]}
+          {e.isUpcoming && <span className="upcoming">Upcoming</span>}
+        </p>
+        <h2>{e.title}</h2>
+        <p className="org">{e.role}</p>
+        <p className="when">{[e.dates, e.place].filter(Boolean).join(' · ')}</p>
+        {e.metrics && (
+          <div className="stats">
+            {e.metrics.map((m) => (
+              <div key={m.label}>
+                <b>{m.value}</b>
+                <span>{m.label}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {!e.metrics && e.focus && <p className="next">Focus: {e.focus}</p>}
+        <ul className="bullets">
+          {e.bullets.map((b) => (
+            <li key={b}>
+              <RichText text={b} />
             </li>
           ))}
-        </ol>
-      </div>
+        </ul>
+        <p className="stack">
+          <span>{e.section === 'education' ? 'Coursework' : 'Stack'}</span>
+          {e.tags.join(' · ')}
+        </p>
+        {e.links && (
+          <div className="actions">
+            {e.links.map((l, i) => (
+              <a key={l.href} className={i === 0 ? 'primary' : ''} href={l.href} {...external(l.href)}>
+                {l.label}
+              </a>
+            ))}
+          </div>
+        )}
+      </aside>
+      {webgl && (
+        <div className="focus-3d" title="Drag to turn">
+          <FocusCanvas id={e.id} />
+        </div>
+      )}
     </section>
   );
 }
 
 export default function App() {
   const webgl = useMemo(hasWebGL, []);
-  const wide = useMedia('(min-width: 860px)');
-  const narrow = useMedia('(max-width: 640px)');
-  const [focusId, setFocusId] = useState<IslandId | null>(null);
-  const [hoverId, setHoverId] = useState<IslandId | null>(null);
-  const [listOpen, setListOpen] = useState(false);
-  const stage = useRef<HTMLDivElement>(null);
-
-  const open = useCallback((id: Id) => {
-    setHoverId(null);
-    setFocusId(id);
-    // after the stage shrinks to its focused height, bring its top in under the header
-    requestAnimationFrame(() => stage.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  const [list, setList] = useState(false);
+  const [hot, setHot] = useState<IslandId | null>(null);
+  const [openId, setOpenId] = useState<IslandId | null>(null);
+  const open = useCallback((id: IslandId) => {
+    setHot(null);
+    setOpenId(id);
   }, []);
-  const back = useCallback(() => setFocusId(null), []);
+  // back returns to where the entry was: its tile (or row), scrolled into view
+  const back = useCallback(() => {
+    const id = openId;
+    setOpenId(null);
+    requestAnimationFrame(() => document.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  }, [openId]);
 
   useEffect(() => {
-    const onKey = (ev: KeyboardEvent) => {
-      if (ev.key !== 'Escape') return;
-      if (listOpen) setListOpen(false);
-      else setFocusId(null);
-    };
+    if (!openId) return;
+    const onKey = (ev: KeyboardEvent) => ev.key === 'Escape' && back();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [listOpen]);
+  }, [openId, back]);
 
-  const focused = focusId ? RESUME.find((e) => e.id === focusId)! : null;
+  const entry = openId ? RESUME.find((e) => e.id === openId)! : null;
 
   return (
     <>
+      {webgl && !list && !entry && <IslandCanvas />}
       <SiteHeader />
-      <section className="intro">
-        <p>Backend systems, cloud data, and pipelines.</p>
-        <button type="button" className="chip" aria-pressed={listOpen} onClick={() => setListOpen((o) => !o)}>
-          List view
-        </button>
-      </section>
-      <main className="wrap">
-        {webgl ? (
-          <div className={'stage' + (focused ? ' focused' : '')} ref={stage}>
-            <Gallery
-              cols={narrow ? 2 : 3}
-              focusId={focusId}
-              hoverId={hoverId}
-              offsetFocus={wide}
-              onHover={setHoverId}
-              onFocus={open}
-            />
-            {focused && wide && <DetailPanel e={focused} onBack={back} mode="overlay" />}
-          </div>
+      <main className="page">
+        <Hero list={list} setList={setList} />
+        {entry ? (
+          <Focus e={entry} webgl={webgl} onBack={back} />
+        ) : list ? (
+          <ListView onOpen={open} />
         ) : (
-          !focused && (
-            <ol className="fallback">
-              {ISLAND_ENTRIES.map((e) => (
-                <li key={e.id}>
-                  <button type="button" className={`ilabel ${e.section}`} onClick={() => open(e.id)}>
-                    <span className="t">
-                      <i aria-hidden="true" />
-                      {e.label}
-                    </span>
-                    <span className="s">{e.blurb}</span>
-                  </button>
-                </li>
-              ))}
-            </ol>
-          )
+          <Islands webgl={webgl} hot={hot} setHot={setHot} onOpen={open} />
         )}
-        {focused && (!wide || !webgl) && <DetailPanel e={focused} onBack={back} mode="inline" />}
-        <nav className="sources" aria-label="Read more">
-          <a href="./projects/index.html">
-            <b>Case studies</b>
-            <small>write-ups</small>
-          </a>
-          <a href="./about.html">
-            <b>About</b>
-            <small>how I think about systems</small>
-          </a>
-          <a href={PROFILE.resumePdf} target="_blank" rel="noopener">
-            <b>Resume</b>
-            <small>pdf</small>
-          </a>
-        </nav>
+        <ReadMore />
       </main>
       <SiteFooter />
-      <ListView
-        open={listOpen}
-        onClose={() => setListOpen(false)}
-        onPick={(id) => {
-          setListOpen(false);
-          open(id);
-        }}
-      />
     </>
   );
 }

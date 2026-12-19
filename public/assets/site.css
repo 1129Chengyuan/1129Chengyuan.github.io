@@ -8,7 +8,7 @@
    the light palette.
    ============================================================ */
 :root{
-  --bg:#f7f7f4; --bg2:#ffffff; --bg3:#f1f2ee;
+  --bg:#f4efe6; --bg2:#ffffff; --bg3:#ece6dc;
   --fg:#1f2321; --fg2:#5b605d; --fg3:#949894;
   --line:rgba(31,35,33,.12); --line2:rgba(31,35,33,.22);
   --green:#2f9e6e; --green-dim:#9fe6c3; --mint:#a5ebc8; --mint2:#d9f6e7; --mint-ink:#1d5a3f;

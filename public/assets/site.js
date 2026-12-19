@@ -10,8 +10,13 @@
               or [['gfs','Built at']]; `pos` places a project on the
               ontology slab if assets/ontology.js has no spot for it.
    ROLES    : jobs/positions (the ontology's purple objects).
+   UPCOMING : accepted roles not started yet (About's timeline only,
+              not the ontology).
    SKILLS   : resume skills; projects and roles list theirs in `skills`.
    EDUCATION: the About page's education block.
+   Each project's `topic` is its filter on the case-study page (TOPICS);
+   `island` names its snapshot in assets/islands/ (rendered from the home
+   page's 3D islands), if it has one.
    ============================================================ */
 var STATS = {
   /* totals is filled in by deriveTotals() — do not edit by hand */
@@ -44,7 +49,7 @@ var PROJECTS = [
     cat:'cloud cost automation · Python on Google Cloud',
     desc:'An automated Google Cloud service that checks what every scheduled BigQuery job costs, picks the cheaper billing mode for each table, and opens a pull request to switch it. Saves $50K+ a year.',
     stats:[['SAVINGS',STATS.gfs.savings],['REVIEW','manual → automated']], pos:{x:80,y:85}, gh:null,
-    started:'2026-05',
+    started:'2026-05', topic:'data', island:'gfs',
     tags:['BigQuery','Cloud Run','Cloud Scheduler','Terraform'],
     skills:['Python','SQL','GCP','Terraform','REST APIs','Git'],
     related:[['gfs','Built at']],
@@ -55,7 +60,7 @@ var PROJECTS = [
     desc:'A key-value database built from scratch in C++, modeled after RocksDB. It stores data durably on disk and recovers from a crash in under 30 ms.',
     stats:[['WRITES',STATS.smalldb.writes],['READS',STATS.smalldb.speedup+' faster']], pos:{x:15,y:-100},
     gh:'https://github.com/1129Chengyuan/SmallDB',
-    started:'2025-08',
+    started:'2025-08', topic:'systems', island:'smalldb',
     tags:['C++20','LSM-tree','WAL','bloom filter'],
     skills:['C++','LSM-Trees','Concurrency','Performance Optimization'],
     roadmap:'benchmark against RocksDB and SQLite on the same workload so the numbers have a baseline, then leveled compaction to cut write amplification' },
@@ -65,7 +70,7 @@ var PROJECTS = [
     cat:'data pipeline & lakehouse · Python',
     desc:'A pipeline that captures every trade on Kalshi’s prediction markets (1M+ a day) into immutable local files and an incremental Databricks lakehouse, for checking how well market prices predict real outcomes.',
     stats:[['TRADES',STATS.kalshi.trades],['MARKETS',STATS.kalshi.markets]], pos:{x:-120,y:75}, gh:null,
-    started:'2026-08',
+    started:'2026-08', topic:'data', island:'kalshi',
     tags:['asyncio','Databricks','Delta Lake','launchd'],
     skills:['Python','Async I/O','REST APIs','ETL Pipelines','Databricks','Data Modeling'],
     related:[['smalldb','Evaluated']],
@@ -75,7 +80,7 @@ var PROJECTS = [
     cat:'robotics simulation · C++ → PyTorch',
     desc:'Moved a bipedal robot’s control software from C++ to PyTorch so it runs in batches on a GPU, scaling from 120 to 4,000+ simultaneous simulations.',
     stats:[['SIMULATIONS',STATS.mpc.sims],['SCALE',STATS.mpc.scale]], pos:{x:-160,y:60}, gh:null,
-    started:'2024-12',
+    started:'2024-12', topic:'systems', island:'gt',
     tags:['C++','PyTorch','GPU'],
     skills:['C++','Python','PyTorch','Performance Optimization'],
     related:[['lidar','Built at']],
@@ -87,10 +92,19 @@ var PROJECTS = [
     desc:'A roguelite through the start of Pokémon FireRed, from Oak’s Lab to Brock, played in the browser. Pick a path across real routes and towns; every fight is a real-time battle where attacks travel and can be dodged.',
     stats:[['BATTLES','real-time'],['STATUS','playable']], pos:{x:165,y:-10}, gh:null,
     play:'https://1129chengyuan.github.io/pokemon-battle-royale/run.html',
-    started:'2026-10',
+    started:'2026-10', topic:'games',
     tags:['JavaScript','Canvas','GitHub Pages'],
     skills:['JavaScript'],
     roadmap:'carry the run past Brock into the next stretch of Kanto' }
+];
+
+/* the case-study page's filter pills, in order */
+var TOPICS = [['systems','Systems'],['data','Data & cloud'],['games','Games']];
+
+/* UPCOMING: accepted roles that have not started (newest first). */
+var UPCOMING = [
+  { org:'Capstone Investment Advisors', title:'Software Engineer Intern', team:'Execution Technology', period:'Jun 2027 – Aug 2027' },
+  { org:'Delta Air Lines', title:'Software Engineer Intern / Co-Op', team:'Ops Planning & Performance', period:'Jan 2027 – May 2027' }
 ];
 
 /* ROLES: jobs and positions, from the resume. `skills` names entries in SKILLS. */
@@ -166,7 +180,8 @@ function deriveTotals(){
    everywhere and lives in exactly one place. Styles: assets/chrome.css. */
 var NAV = [
   ['index.html', 'Home', 'home'],
-  ['about.html', 'About', 'about']
+  ['about.html', 'About', 'about'],
+  ['projects/index.html', 'Case studies', 'projects']
 ];
 /* the dismissible strip above the header; set to null to turn it off.
    `id` names the dismissal, so a new banner shows again for everyone. */
@@ -190,27 +205,29 @@ function currentProject(){
 }
 function mountChrome(){
   var header = document.createElement('header');
-  header.className = 'site-head' + (PAGE==='home' ? ' wide' : '');   // home's content runs wider
+  header.className = 'site-head';
+  // a case study counts as being under Case studies
+  var here = currentProject() ? 'projects' : PAGE;
   header.innerHTML =
     '<div class="inner">'+
       '<a class="brand" href="'+R+'index.html">Cheng-Yuan Li</a>'+
       '<nav aria-label="Site">'+
         NAV.map(function(n){
-          var cur = n[2]===PAGE;
+          var cur = n[2]===here;
           return '<a href="'+R+n[0]+'"'+(cur?' class="cur" aria-current="page"':'')+'>'+n[1]+'</a>';
         }).join('')+
-        '<a class="pill-link" href="'+R+'assets/resume.pdf" target="_blank" rel="noopener">Resume</a>'+
+        '<a class="primary" href="'+R+'assets/resume.pdf" target="_blank" rel="noopener">Resume</a>'+
       '</nav>'+
     '</div>';
   document.body.insertBefore(header, document.body.firstChild);
   mountBanner();
 
   var foot = document.createElement('footer');
-  foot.className = 'site-foot' + (PAGE==='home' ? ' wide' : '');
-  foot.innerHTML = '<span>Cheng-Yuan Li · Georgia Tech</span>'+
-    '<span><a href="https://github.com/1129Chengyuan" target="_blank" rel="noopener">GitHub</a> · '+
-    '<a href="https://www.linkedin.com/in/cheng-yuan-li/" target="_blank" rel="noopener">LinkedIn</a> · '+
-    '<a href="mailto:cli895@gatech.edu">Email</a></span>';
+  foot.className = 'site-foot';
+  foot.innerHTML = '<div class="inner"><span>Cheng-Yuan Li · Georgia Tech</span>'+
+    '<span class="links"><a href="https://github.com/1129Chengyuan" target="_blank" rel="noopener">GitHub</a>'+
+    '<a href="https://www.linkedin.com/in/cheng-yuan-li/" target="_blank" rel="noopener">LinkedIn</a>'+
+    '<a href="mailto:cli895@gatech.edu">Email</a></span></div>';
   document.body.appendChild(foot);
 
   // case studies: a way back to the list, and to the neighbouring write-ups
@@ -229,51 +246,77 @@ function mountChrome(){
   }
 }
 
-/* ---------------- project grid (projects/index only) ---------------- */
-function buildGrid(){
-  var g = $('#grid'); if(!g) return;
-  var count = $('#proj-count');
-  if(count) count.textContent = PROJECTS.length+' projects · '+STATS.totals.done+' shipped · '+STATS.totals.inProgress+' in progress';
-  g.innerHTML = PROJECTS.map(function(p){
+var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function monthYear(ym){ var p = ym.split('-'); return MONTHS[+p[1]-1]+' '+p[0]; }
+var ARROW = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h10.5 M9 4l4 4-4 4"/></svg>';
+
+/* ---------------- case studies (projects/index only) ---------------- */
+/* one article per project: a ruled kicker (number · started · status), its
+   island snapshot (if it has one), name, category, description, headline
+   numbers, tags, and links on. The pills above filter by `topic`. */
+function renderCaseStudies(){
+  var el = $('#studies'); if(!el) return;
+  el.innerHTML = PROJECTS.map(function(p, i){
+    var n = (i+1 < 10 ? '0' : '')+(i+1);
+    var when = monthYear(p.started)+' · '+(p.status==='done' ? 'Shipped' : 'In progress');
     var role = (p.related||[]).map(function(r){ return ROLES.filter(function(x){ return x.id===r[0]; })[0]; }).filter(Boolean)[0];
-    return '<a class="card" href="'+R+'projects/'+p.file+'">'+
-      '<div class="card-top"><span class="type-pill">project</span>'+
-      '<span class="status '+(p.status==='done'?'done':'wip')+'"><span class="dot '+(p.status==='done'?'g':'r')+'"></span>'+
-      (p.status==='done'?'shipped':'in progress')+'</span></div>'+
-      '<h3>'+p.name+'</h3><div class="cat">'+p.cat+(role?' · built at '+role.org:'')+'</div><p>'+p.desc+'</p>'+
-      '<div class="mini">'+p.stats.map(function(s){
-        return '<div><div class="k">'+s[0]+'</div><div class="v">'+s[1]+'</div></div>';}).join('')+'</div>'+
-      '<div class="tags">'+(p.skills||[]).map(function(t){ return '<span>'+t+'</span>'; }).join('')+'</div>'+
-      '<div class="card-foot"><span>'+(p.gh?'source public':'source private')+'</span><span class="go">Read the case study →</span></div></a>';
+    var links = '<a href="'+R+'projects/'+p.file+'">Read case study '+ARROW+'</a>'+
+      (p.gh ? '<a href="'+p.gh+'" target="_blank" rel="noopener">Source '+ARROW+'</a>' : '')+
+      (p.play ? '<a href="'+p.play+'" target="_blank" rel="noopener">Play '+ARROW+'</a>' : '');
+    return '<article class="study" data-topic="'+p.topic+'">'+
+      '<div class="ruled"><span></span><span class="label">'+n+' · '+when+'</span><span></span></div>'+
+      '<div class="study-body'+(p.island ? '' : ' no-art')+'">'+
+        (p.island ? '<a class="art" href="'+R+'projects/'+p.file+'" tabindex="-1" aria-hidden="true"><img src="'+R+'assets/islands/'+p.island+'.png" alt="" width="440" height="300" loading="lazy"></a>' : '')+
+        '<div class="text">'+
+          '<div><h2><a href="'+R+'projects/'+p.file+'">'+p.name+'</a></h2><p class="sub">'+p.cat+(role ? ' · built at '+role.org : '')+'</p></div>'+
+          '<p>'+p.desc+'</p>'+
+          '<ul>'+p.stats.map(function(s){ return '<li><b>'+s[1]+'</b> '+s[0].toLowerCase()+'</li>'; }).join('')+'</ul>'+
+          '<div class="foot"><div class="tags">'+p.tags.map(function(t){ return '<span>'+t+'</span>'; }).join('')+'</div>'+
+          '<div class="go">'+links+'</div></div>'+
+        '</div>'+
+      '</div>'+
+    '</article>';
   }).join('');
+
+  var pills = $('#topics'); if(!pills) return;
+  var used = TOPICS.filter(function(t){ return PROJECTS.some(function(p){ return p.topic===t[0]; }); });
+  pills.innerHTML = [['all','All']].concat(used).map(function(t, i){
+    return '<button type="button" role="tab" data-topic="'+t[0]+'" aria-selected="'+(i===0)+'">'+t[1]+'</button>';
+  }).join('');
+  pills.addEventListener('click', function(ev){
+    var btn = ev.target.closest('button'); if(!btn) return;
+    var topic = btn.getAttribute('data-topic');
+    pills.querySelectorAll('button').forEach(function(b){ b.setAttribute('aria-selected', String(b===btn)); });
+    el.querySelectorAll('.study').forEach(function(a){ a.hidden = topic!=='all' && a.getAttribute('data-topic')!==topic; });
+  });
 }
 
-/* ---------------- skills, grouped as on the resume (about page) ---------------- */
-function renderSkills(){
-  var el = $('#skills-list'); if(!el) return;
+/* ---------------- about page: timeline, facts, stack ---------------- */
+/* upcoming roles, then ROLES, then education: one row each */
+function renderTimeline(){
+  var el = $('#timeline'); if(!el) return;
+  var rows = UPCOMING.map(function(u){ return [u.org, u.title+' · '+u.team, u.period]; })
+    .concat(ROLES.map(function(r){ return [r.org, r.title+' · '+r.team, r.period]; }))
+    .concat([[EDUCATION.school, EDUCATION.degree+' · '+EDUCATION.gpa.split(' ·')[0].replace(' / 4.0','')+' GPA', EDUCATION.period.replace(' (expected)','')]]);
+  el.innerHTML = rows.map(function(r){
+    return '<div class="row"><div class="what"><b>'+r[0]+'</b><small>'+r[1]+'</small></div><span class="when">'+r[2]+'</span></div>';
+  }).join('');
+}
+function renderFacts(){
+  var el = $('#facts'); if(!el) return;
+  var ta = ROLES.filter(function(r){ return r.id==='gatech-ta'; })[0];
+  var facts = [
+    ['Focus', 'Backend systems and data infrastructure'],
+    ['Education', 'B.S. CS, Georgia Tech · '+EDUCATION.gpa.split(' ·')[0].replace(' / 4.0','')+' GPA · '+EDUCATION.period.replace(/^.*– /,'').replace(' (expected)','')],
+    ['Threads', EDUCATION.threads]
+  ].concat(ta ? [['Teaching', ta.title+' · '+ta.team]] : []).concat([['Languages', 'English · Mandarin Chinese']]);
+  el.innerHTML = facts.map(function(f){ return '<div><dt>'+f[0]+'</dt><dd>'+f[1]+'</dd></div>'; }).join('');
+}
+function renderStack(){
+  var el = $('#stack'); if(!el) return;
+  var title = function(g){ return g.charAt(0)+g.slice(1).toLowerCase().replace(/\b(api|aws|gcp)\b/g, function(m){ return m.toUpperCase(); }); };
   el.innerHTML = SKILLS.map(function(g){
-    return '<div class="stack-group"><div class="gk">'+g.group+'</div><div class="tags">'+
-      g.items.map(function(t){ return '<span>'+t+'</span>'; }).join('')+'</div></div>';
-  }).join('');
-}
-
-/* ---------------- education (about page) ---------------- */
-function renderEducation(){
-  var el = $('#education'); if(!el) return;
-  var e = EDUCATION;
-  el.innerHTML = '<div class="edu-school">'+e.school+'</div>'+
-    '<div class="edu-line">'+e.degree+' · '+e.period+'</div>'+
-    '<div class="edu-line"><b>GPA</b> '+e.gpa+'</div>'+
-    '<div class="edu-line"><b>Threads</b> '+e.threads+'</div>'+
-    '<div class="tags" style="margin-top:12px;">'+e.courses.map(function(c){ return '<span>'+c+'</span>'; }).join('')+'</div>';
-}
-
-/* ---------------- roles timeline (about page) ---------------- */
-function renderRoles(){
-  var el = $('#roles-list'); if(!el) return;
-  el.innerHTML = ROLES.map(function(r){
-    return '<li><div class="yr">'+r.period+'</div><div class="ev">'+r.title+'</div><div class="de">'+r.org+' · '+r.team+'</div>'+
-      '<ul class="role-bullets">'+r.bullets.map(function(b){ return '<li>'+b+'</li>'; }).join('')+'</ul></li>';
+    return '<div><h3>'+title(g.group)+'</h3><p>'+g.items.join(', ')+'</p></div>';
   }).join('');
 }
 
@@ -336,6 +379,6 @@ function renderProjectMeta(){
 document.addEventListener('DOMContentLoaded', function(){
   deriveTotals();
   mountChrome();
-  buildGrid(); renderSkills(); renderRoles(); renderEducation();
+  renderCaseStudies(); renderTimeline(); renderFacts(); renderStack();
   injectStats(); markDeadLinks(); renderProjectMeta();
 });

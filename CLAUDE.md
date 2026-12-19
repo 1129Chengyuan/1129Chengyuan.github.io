@@ -18,39 +18,40 @@ Two parts:
 
 ## The home page (`src/`)
 
-The site's warm-cream style on `#F4EFE6`: quiet tonal surfaces (`#EBE5D9`,
-8px corners, no black outlines) so the 3D islands carry the visual weight.
-Top to bottom: the header (Home · About · Resume), a one-line intro with a
-**List view** toggle, the island gallery (Georgia Tech included), three
+A centred editorial layout on warm cream (`#F4EFE6`): Crimson Pro for the
+headline, Commissioner for text, Spline Sans Mono for kickers, section
+labels, dates and tags (Google Fonts, in `index.html`); hairline rules and
+tonal pills, no boxes, so the 3D islands carry the colour. Top to bottom:
+the header (Home · About · Case studies, and a dark Resume pill), the hero
+(kicker, serif headline, one line, a **3D Islands / List view** switch),
+the islands in three ruled sections (Experience, Projects, Education), three
 read-more links, the footer. **100% procedural** islands (three.js geometry
-+ `CanvasTexture`s; no `.glb` or image files). Without WebGL the gallery is a
-row of labels.
++ `CanvasTexture`s; no `.glb` or image files). Without WebGL the tiles show
+their text only.
 
 - `src/data/resume.ts` — **`RESUME`** (ordered: Capstone, Delta, GFS,
   SmallDB, Kalshi, Georgia Tech) and **`PROFILE`**. Per entry: `id` picks its
-  island; `label` + `blurb` are its label under the island (`short` on
-  phones); `metrics` (or `focus`, for roles not started) head its detail
-  panel; `tags` are its stack line there (coursework for Georgia Tech). Wrap
-  key numbers in `**double asterisks**` to bold them. Skills appear only
-  inside the detail panels, not on the page.
-- `src/App.tsx` — the page: header, intro, stage (three rows tall; one
-  screen while an island is focused), detail panel (`← Back to overview`,
-  or Esc), read-more row, footer, list view.
-- `src/components/Gallery.tsx` — the canvas (transparent, over the cream).
-  Islands are grouped by category, one row per category: experience (3),
-  projects (2), then education (Georgia Tech), each row centred, each
-  category captioned above its first row. Labels
-  are plain text (title, subtitle) over a short 2px rule in the category
-  colour (indigo experience, blue projects, ink education) that widens on hover. Category
-  captions share the page's left margin; only their height follows the rows. Daylight studio lights (local
-  light panels, not drei's CDN presets) and a soft contact shadow per
-  island. Clicking an island focuses it: the camera eases in, the others
-  sink away, and it revolves right of the panel; dragging turns it (sideways
-  spins with momentum, vertical tilts a little; on touch only sideways, so
-  the page still scrolls) and the slow turn resumes after a pause. No orbit
-  controls, so page scrolling is never caught. Labels and captions are plain DOM positioned
-  each frame by projecting points from the scene (not drei `Html`, which
-  raced React's commit when mounted inside the canvas).
+  island; `label` + `blurb` are its tile's title and subtitle (Georgia Tech's
+  tile uses `title`); `title`, `role`, `dates` are its list row; in the
+  focus card, `metrics` (or `focus`, for roles not started) head it, then
+  `bullets`, `tags` (its stack line; coursework for Georgia Tech) and
+  `links`. Wrap key numbers in `**double asterisks**` to bold them.
+- `src/App.tsx` — the page: header, hero + view switch, island tiles (a
+  ruled caption per section; 3 / 2 / 1 per row, one column on phones), list
+  view (inline rows), read-more row, footer. Clicking a tile or row zooms
+  in: the sections give way to the focus view (detail card left, the island
+  large and turning right; stacked on phones); `← Back to overview` or Esc
+  returns to that tile. Spacing is fluid (`--pad`, `--gap`, `--gap-sm` and
+  the tile height are `clamp()`s on the window width).
+- `src/components/IslandViews.tsx` — the 3D. One transparent canvas fixed
+  behind the page (`IslandCanvas`, `View.Port`); each tile's `IslandTile` is
+  a drei `View`, so every island draws into its own tile box through that
+  one WebGL context, with its own camera framed from the island's bounding
+  sphere (so tall and flat islands fill their tiles alike). Idle bob; hover
+  lifts and grows it. The focus view has its own canvas (`FocusCanvas`)
+  where the island turns slowly and can be dragged round (drei
+  `OrbitControls`: no zoom or pan). Daylight studio lights (local
+  light panels, not drei's CDN presets) and a soft contact shadow.
 - `src/scene/islandHelpers.tsx` — the shared low-poly language: `rim` +
   `prismGeometry`/`Prism` (irregular faceted solids, wedges, rings with
   holes), `IslandBase` (cap on a tapered skirt with embedded boulders),
@@ -76,7 +77,19 @@ line-art objects on a slab (three.js, loaded from a CDN via an import map),
 with typed links between them and lines up to resume-skill panels. Its scene
 and page-specific styles live in `ontology.html` + `assets/ontology.js`.
 
-Every page, home included, gets the same persistent header nav and footer from
+About (`about.html`) and Case studies (`projects/index.html`) follow the
+home page's editorial design (`assets/editorial.css`, under
+`body.editorial`; Crimson Pro / Commissioner / Spline Sans Mono): a centred
+serif hero, mono labels between hairlines, unboxed text. Case studies are
+one article per `PROJECTS` entry with its island snapshot
+(`assets/islands/<island>.png`: stills of the home page's 3D islands;
+re-render them if an island changes) and topic filter pills (`TOPICS`,
+each project's `topic`). About's timeline is `UPCOMING` (accepted roles not
+started; kept out of `ROLES` so the ontology is unchanged), then `ROLES`,
+then education; its Core stack is `SKILLS`.
+
+Every legacy page gets the same persistent header nav (Home · About · Case
+studies · Resume) and footer from
 `mountChrome()` in `assets/site.js` (styles in `assets/chrome.css`, loaded by
 every page), so that chrome lives in exactly one place. Case-study pages also get
 an "All case studies" link and previous/next links. Contact is a section of
