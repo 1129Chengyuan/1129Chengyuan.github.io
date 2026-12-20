@@ -4,6 +4,7 @@ import { Environment, Lightformer, OrbitControls } from '@react-three/drei';
 import { Box3, InstancedMesh, Mesh, Sphere, Vector3, type Group, type PerspectiveCamera as PerspCam } from 'three';
 import type { ResumeEntry } from '../data/resume';
 import { createGlowTexture } from '../scene/textures';
+import { Static } from '../scene/islandHelpers';
 import { CapstoneIsland } from '../scene/dioramas/CapstoneIsland';
 import { DeltaIsland } from '../scene/dioramas/DeltaIsland';
 import { GfsIsland } from '../scene/dioramas/GfsIsland';
@@ -43,16 +44,30 @@ export const ISLANDS: Record<IslandId, ComponentType> = {
  */
 const TIGHT_FIT = new Set<IslandId>(['capstone', 'delta', 'gfs', 'smalldb', 'kalshi', 'gt']);
 /* how far a tight-fit island reaches, in the view's own units (1 = the edge) */
-const FILL_Y = 0.82;
-const FILL_X = 0.86;
+export const FILL_Y = 0.82;
+export const FILL_X = 0.86;
 
 /* the islands were built facing the +x/+z diagonal: look at them from there, a little above */
 const VIEW_DIR = new Vector3(1, 0.5, 1).normalize();
-const FOV = 26;
+export const FOV = 26;
 /* classic → physical light units */
 const CLASSIC = 1.7;
 
-function Lights({ shadowMap = 1024 }: { shadowMap?: number }) {
+/*
+ * Phones and small machines (a touch screen, or few cores): a lower pixel
+ * ratio, smaller shadow maps, and tiles drawn at 30 frames a second. A
+ * phone's 3× screen drawn at 3× costs over twice what 2× does, and looks
+ * the same at tile size.
+ */
+const LITE =
+  typeof window !== 'undefined' &&
+  (window.matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency ?? 8) <= 4);
+const TILE_DPR: [number, number] = LITE ? [1, 1.5] : [1, 2];
+const FOCUS_DPR: [number, number] = LITE ? [1, 1.75] : [1, 2];
+const TILE_SHADOW = LITE ? 512 : 1024;
+const FOCUS_SHADOW = LITE ? 1024 : 2048;
+
+export function Lights({ shadowMap = 1024 }: { shadowMap?: number }) {
   return (
     <>
       <hemisphereLight color="#FFFFFF" groundColor="#D8CBB4" intensity={1.05 * CLASSIC} />
@@ -90,7 +105,7 @@ function Lights({ shadowMap = 1024 }: { shadowMap?: number }) {
  * margin), the camera backs off until it all fits, seen from `turns`
  * directions round it (the focus view turns). Re-fits when the view resizes.
  */
-interface Fit {
+export interface Fit {
   center: Vector3;
   radius: number;
   bottom: number;
@@ -214,19 +229,22 @@ function Shadow({ y, r }: { y: number; r: number }) {
   );
 }
 
-/** One tile's island: idle bob, a lift and a slight grow on hover (`hot`). */
-function TileIsland({ id, hot, index }: { id: IslandId; hot: boolean; index: number }) {
+/** One tile's island: idle bob, a lift and a slight grow on hover (`hot`). `still`: no bob (for its poster). */
+export function TileIsland({ id, hot, index, still, onFit }: { id: IslandId; hot: boolean; index: number; still?: boolean; onFit?: (fit: Fit) => void }) {
   const Island = ISLANDS[id];
   const outer = useRef<Group>(null);
   const body = useRef<Group>(null);
   const fit = useFit(body, 0.8, 1, TIGHT_FIT.has(id));
+  useEffect(() => {
+    if (fit && onFit) onFit(fit);
+  }, [fit, onFit]);
   const lift = useRef(0);
   useFrame(({ clock }, dt) => {
     const b = body.current;
     if (!b) return;
     const k = 1 - Math.exp(-8 * Math.min(dt, 0.1));
     lift.current += ((hot ? 1 : 0) - lift.current) * k;
-    const bob = Math.sin(clock.elapsedTime * 0.8 + index * 1.3) * 0.05;
+    const bob = still ? 0 : Math.sin(clock.elapsedTime * 0.8 + index * 1.3) * 0.05;
     b.position.y = bob + lift.current * 0.18;
     b.scale.setScalar(1 + lift.current * 0.04);
     b.rotation.y = lift.current * 0.12;
@@ -234,37 +252,112 @@ function TileIsland({ id, hot, index }: { id: IslandId; hot: boolean; index: num
   return (
     <group ref={outer}>
       <group ref={body}>
-        <Island />
+        <Static>
+          <Island />
+        </Static>
       </group>
       {fit && <Shadow y={fit.bottom - 0.12} r={Math.min(fit.radius, 2.4)} />}
     </group>
   );
 }
 
-/** A tile's 3D box: its own canvas, rendering only while it is on screen. */
-export function IslandTile({ id, hot, index, className }: { id: IslandId; hot: boolean; index: number; className?: string }) {
+/** On small machines, draws a 'demand' canvas at 30 frames a second (instead of every display frame). */
+function HalfRate() {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    let raf = 0;
+    let last = 0;
+    const tick = (t: number) => {
+      raf = requestAnimationFrame(tick);
+      if (t - last >= 1000 / 30 - 2) {
+        last = t;
+        invalidate();
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [invalidate]);
+  return null;
+}
+
+/** Calls `onDrawn` once the canvas has drawn its first frame. */
+function FirstFrame({ onDrawn }: { onDrawn: () => void }) {
+  const n = useRef(0);
+  useFrame(() => {
+    if (++n.current === 2) onDrawn();
+  });
+  return null;
+}
+
+/*
+ * Canvases start one at a time, a beat apart, in the order they ask: each
+ * builds its island and compiles its shaders, and several at once would
+ * stall the page (on a phone, for seconds).
+ */
+let queue: Promise<void> = Promise.resolve();
+function whenFree(start: () => void) {
+  queue = queue.then(
+    () =>
+      new Promise<void>((done) => {
+        start();
+        setTimeout(done, 150);
+      }),
+  );
+}
+
+/**
+ * A tile's 3D box: its own canvas, built only when the tile comes within a
+ * screen or so of the view (and taken down again when it is far away, so a
+ * phone never holds every island at once), rendering only while on screen,
+ * and fading in once its first frame is drawn.
+ */
+export function IslandTile({ id, hot, index, className, onLive }: { id: IslandId; hot: boolean; index: number; className?: string; onLive?: (id: IslandId, live: boolean) => void }) {
   const box = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const nearNow = useRef(false);
   const [visible, setVisible] = useState(false);
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const io = new IntersectionObserver(([en]) => setVisible(en.isIntersecting), { rootMargin: '120px 0px' });
-    io.observe(el);
-    return () => io.disconnect();
+    const far = new IntersectionObserver(([en]) => setNear(en.isIntersecting), { rootMargin: '75% 0px' });
+    const on = new IntersectionObserver(([en]) => setVisible(en.isIntersecting), { rootMargin: '60px 0px' });
+    // the tiles already in or near the view start at once, without waiting for the observers' first report
+    const r = el.getBoundingClientRect();
+    const vh = window.innerHeight;
+    if (r.bottom > 0 && r.top < vh) setNear(true);
+    if (r.bottom > -60 && r.top < vh + 60) setVisible(true);
+    far.observe(el);
+    on.observe(el);
+    return () => (far.disconnect(), on.disconnect());
   }, []);
+  useEffect(() => {
+    nearNow.current = near;
+    if (!near) {
+      setMounted(false);
+      setReady(false);
+    } else whenFree(() => nearNow.current && setMounted(true));
+  }, [near]);
+  useEffect(() => onLive?.(id, ready), [id, ready, onLive]);
+  const drawn = useCallback(() => setReady(true), []);
   return (
     <div ref={box} className={className}>
-      <Canvas
-        frameloop={visible ? 'always' : 'never'}
-        shadows="percentage"
-        dpr={[1, 2]}
-        gl={{ alpha: true, antialias: true }}
-        camera={{ fov: FOV }}
-        style={{ pointerEvents: 'none' }}
-      >
-        <Lights />
-        <TileIsland id={id} hot={hot} index={index} />
-      </Canvas>
+      {mounted && (
+        <Canvas
+          frameloop={!visible ? 'never' : LITE ? 'demand' : 'always'}
+          shadows="percentage"
+          dpr={TILE_DPR}
+          gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }}
+          camera={{ fov: FOV }}
+          style={{ pointerEvents: 'none', opacity: ready ? 1 : 0, transition: 'opacity 0.4s ease' }}
+        >
+          <Lights shadowMap={TILE_SHADOW} />
+          <TileIsland id={id} hot={hot} index={index} />
+          {!ready && <FirstFrame onDrawn={drawn} />}
+          {LITE && visible && <HalfRate />}
+        </Canvas>
+      )}
     </div>
   );
 }
@@ -278,7 +371,9 @@ function DrawerIsland({ id }: { id: IslandId }) {
   return (
     <>
       <group ref={body}>
-        <Island />
+        <Static>
+          <Island />
+        </Static>
       </group>
       {fit && <Shadow y={fit.bottom - 0.12} r={Math.min(fit.radius, 2.4)} />}
       {fit && <Controls target={fit.center} />}
@@ -344,8 +439,8 @@ function Controls({ target }: { target: Vector3 }) {
 /** The focused island, large, in its own canvas: it turns slowly and can be dragged round. */
 export function FocusCanvas({ id, children }: { id: IslandId; children?: ReactNode }) {
   return (
-    <Canvas className="focus-canvas" shadows="percentage" dpr={[1, 2]} gl={{ alpha: true, antialias: true }} camera={{ fov: FOV }}>
-      <Lights shadowMap={2048} />
+    <Canvas className="focus-canvas" shadows="percentage" dpr={FOCUS_DPR} gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }} camera={{ fov: FOV }}>
+      <Lights shadowMap={FOCUS_SHADOW} />
       <DrawerIsland key={id} id={id} />
       {children}
     </Canvas>

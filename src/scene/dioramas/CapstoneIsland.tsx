@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, type MutableRefObject, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Mesh, Object3D, type Group } from 'three';
-import { Bench, Box, BoxInstances, Cyl, prismGeometry, useClipWalls as useWalls, useDisposable, type Pt, type Vec3 } from '../islandHelpers';
+import { Dynamic, Bench, Box, BoxInstances, Cyl, prismGeometry, useClipWalls as useWalls, useDisposable, type Pt, type Vec3 } from '../islandHelpers';
 import { createGlowTexture, createLedTextTexture, hash } from '../textures';
 import { Person, PlazaPeople, rigOf, stride, type Rig } from './CapstonePeople';
 
@@ -143,10 +143,10 @@ function Plinth() {
           <Solid key={i} geo={t.geo} color={t.color} rough={0.85} />
         ),
       )}
-      <Subway />
+      <Dynamic><Subway /></Dynamic>
       {/* the second line, behind the road-side face */}
       <group rotation-y={Math.PI / 2}>
-        <Subway offset={4.5} />
+        <Dynamic><Subway offset={4.5} /></Dynamic>
       </group>
     </group>
   );
@@ -715,7 +715,7 @@ function Park() {
         <Tree key={i} pos={[x, Y0 + 0.006, z]} seed={i} tones={PEAR} />
       ))}
       <Bench pos={[0.88, Y0, 0.115]} rot={Math.PI / 2} />
-      <Fountain />
+      <Dynamic><Fountain /></Dynamic>
     </group>
   );
 }
@@ -864,7 +864,7 @@ function Podium() {
       <BoxInstances items={posts} color="#D3D8DE" metal={0.6} rough={0.3} />
       <BoxInstances items={backs} color="#3A3F46" rough={0.7} />
       <BoxInstances items={blades} color="#8A9098" metal={0.4} rough={0.45} />
-      <Lobby />
+      <Dynamic><Lobby /></Dynamic>
       {/* the cube of light: a cable-net glass wall over the lobby, glowing white-blue */}
       <group position={[HW + 0.003, (LOBBY_TOP + Y_POD) / 2, lz]}>
         <Box size={[0.006, Y_POD - LOBBY_TOP - 0.008, lw - 0.006]} pos={[0, 0, 0]} color="#D6E8FB" glow={0.8} emissive="#A8CEFF" rough={0.2} shadow={false} />
@@ -1226,8 +1226,8 @@ export function CapstoneIsland() {
       <Plinth />
       <Street />
       <Park />
-      <PlazaPeople door={door} />
-      <Traffic door={door} />
+      <Dynamic><PlazaPeople door={door} /></Dynamic>
+      <Dynamic><Traffic door={door} /></Dynamic>
       <Tower />
     </group>
   );

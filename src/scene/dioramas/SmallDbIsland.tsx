@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { Mesh, MeshStandardMaterial } from 'three';
-import { Box, Boulder, Cyl, Deck, FramedWindow, GableRoof, prismGeometry, radialJitter, RockUnderside, TieredPine, flowRibbonGeometry, useDisposable, type Pt, type Vec3 } from '../islandHelpers';
+import { Dynamic, Box, Boulder, Cyl, Deck, FramedWindow, GableRoof, prismGeometry, radialJitter, RockUnderside, TieredPine, flowRibbonGeometry, useDisposable, type Pt, type Vec3 } from '../islandHelpers';
 import { createGlowTexture, createPulseTexture, hash } from '../textures';
 
 /*
@@ -620,12 +620,12 @@ export function SmallDbIsland() {
       <Tower at={[0.36, -0.52]} y={UP} w={0.2} h={0.52} seed={3} />
       <Tower at={[-0.78, -0.2]} y={MID} w={0.18} h={0.4} seed={4} />
       <Tower at={[0.62, -0.12]} y={MID} w={0.18} h={0.34} seed={5} />
-      <Database />
-      <Channels />
-      <Packets />
+      <Dynamic><Database /></Dynamic>
+      <Dynamic><Channels /></Dynamic>
+      <Dynamic><Packets /></Dynamic>
       <Cabin />
       <Bridge />
-      <Islet />
+      <Dynamic><Islet /></Dynamic>
       <Plants />
     </group>
   );

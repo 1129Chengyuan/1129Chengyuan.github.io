@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, InstancedMesh, Object3D, type Group, type Mesh } from 'three';
-import { Box, BoxInstances, chamferRect, Cyl, DeciduousTree, Plinth, prismGeometry, Sign, useClipWalls, useDisposable, useShape, type Pt, type Tier, type Vec3 } from '../islandHelpers';
+import { Dynamic, Box, BoxInstances, chamferRect, Cyl, DeciduousTree, Plinth, prismGeometry, Sign, useClipWalls, useDisposable, useShape, type Pt, type Tier, type Vec3 } from '../islandHelpers';
 import { createTechSignTexture, hash } from '../textures';
 import { Person, rigOf, stride, type Pose, type Rig } from './CapstonePeople';
 
@@ -928,10 +928,10 @@ export function GeorgiaTechIsland() {
       <Drive />
       <TechTower />
       <Grounds />
-      <Walkers />
-      <Loungers />
-      <Frisbee />
-      <WreckDrive />
+      <Dynamic><Walkers /></Dynamic>
+      <Dynamic><Loungers /></Dynamic>
+      <Dynamic><Frisbee /></Dynamic>
+      <Dynamic><WreckDrive /></Dynamic>
     </group>
   );
 }

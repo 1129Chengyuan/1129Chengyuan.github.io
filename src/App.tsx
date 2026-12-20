@@ -1,6 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FocusCanvas, IslandTile, type IslandId } from './components/IslandViews';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { IslandId } from './components/IslandViews';
+
+/* the 3D (three.js and every island) loads after the page's text, in its own chunk */
+const IslandTile = lazy(() => import('./components/IslandViews').then((m) => ({ default: m.IslandTile })));
+const FocusCanvas = lazy(() => import('./components/IslandViews').then((m) => ({ default: m.FocusCanvas })));
 import { RichText } from './components/RichText';
+import { POSTER, posterBox } from './posters';
 import { PROFILE, RESUME, SECTION_LABEL, type ResumeEntry, type Section } from './data/resume';
 
 /*
@@ -117,8 +122,43 @@ function Hero({ list, setList }: { list: boolean; setList: (v: boolean) => void 
   );
 }
 
+/*
+ * The 3D waits until the page has loaded (text, fonts and the posters) and the
+ * browser is idle; until then, and until each tile's island has drawn, the
+ * tile shows its poster.
+ */
+function usePageSettled(): boolean {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    let cancel = () => {};
+    const idle = () => {
+      if ('requestIdleCallback' in window) {
+        const h = requestIdleCallback(() => setSettled(true), { timeout: 1500 });
+        cancel = () => cancelIdleCallback(h);
+      } else {
+        const h = setTimeout(() => setSettled(true), 300);
+        cancel = () => clearTimeout(h);
+      }
+    };
+    if (document.readyState === 'complete') idle();
+    else window.addEventListener('load', idle, { once: true });
+    return () => (window.removeEventListener('load', idle), cancel());
+  }, []);
+  return settled;
+}
+
 function Islands({ webgl, hot, setHot, onOpen }: { webgl: boolean; hot: IslandId | null; setHot: (id: IslandId | null) => void; onOpen: (id: IslandId) => void }) {
-  let index = 0;
+  const settled = usePageSettled();
+  const [live, setLive] = useState<ReadonlySet<IslandId>>(new Set());
+  const onLive = useCallback((id: IslandId, on: boolean) => {
+    setLive((s) => {
+      if (s.has(id) === on) return s;
+      const next = new Set(s);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
   return (
     <div className="islands">
       {SECTIONS.map((sec) => {
@@ -143,7 +183,16 @@ function Islands({ webgl, hot, setHot, onOpen }: { webgl: boolean; hot: IslandId
                   onFocus={() => setHot(e.id)}
                   onBlur={() => setHot(null)}
                 >
-                  {webgl ? <IslandTile id={e.id} hot={hot === e.id} index={index++} className="tile-3d" /> : <span className="tile-3d" aria-hidden="true" />}
+                  <span className="tile-3d" aria-hidden="true">
+                    {POSTER[e.id] && (
+                      <img className={'tile-poster' + (live.has(e.id) ? ' off' : '')} src={POSTER[e.id]} alt="" decoding="async" style={posterBox(e.id)} />
+                    )}
+                    {webgl && settled && (
+                      <Suspense fallback={null}>
+                        <IslandTile id={e.id} hot={hot === e.id} index={RESUME.indexOf(e)} className="tile-live" onLive={onLive} />
+                      </Suspense>
+                    )}
+                  </span>
                   <span className="tile-text">
                     <b>{tileTitle(e)}</b>
                     <small>{e.blurb}</small>
@@ -252,7 +301,9 @@ function Focus({ e, webgl, onBack }: { e: ResumeEntry; webgl: boolean; onBack: (
       </aside>
       {webgl && (
         <div className="focus-3d" title="Drag to turn">
-          <FocusCanvas id={e.id} />
+          <Suspense fallback={null}>
+            <FocusCanvas id={e.id} />
+          </Suspense>
         </div>
       )}
     </section>

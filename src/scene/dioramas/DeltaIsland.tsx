@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, LatheGeometry, Vector2, type Group, type Mesh, type MeshStandardMaterial } from 'three';
-import { Box, BoxInstances, Cyl, prismGeometry, Sign, useClipWalls, useDisposable, useShape, type Pt, type Vec3 } from '../islandHelpers';
+import { Dynamic, Box, BoxInstances, Cyl, prismGeometry, Sign, useClipWalls, useDisposable, useShape, type Pt, type Vec3 } from '../islandHelpers';
 import { createGlowTexture, createRunwayTexture, hash } from '../textures';
 
 /*
@@ -888,7 +888,7 @@ function Apron() {
       {GATES.map((x, i) => (
         <group key={x} position={[x, 0.007, PARK_Z]} rotation-y={Math.PI / 2}>
           <group scale={PARKED}>
-            <Airliner beacon={i === 1} />
+            <Dynamic><Airliner beacon={i === 1} /></Dynamic>
           </group>
         </group>
       ))}
@@ -898,7 +898,7 @@ function Apron() {
         <Box size={[0.028, 0.026, 0.07]} pos={[0, 0.019, -0.005]} color="#C9CDD2" metal={0.5} rough={0.3} />
         <Box size={[0.031, 0.006, 0.11]} pos={[0, 0.004, 0.01]} color="#2B3038" />
       </group>
-      <BaggageTrain />
+      <Dynamic><BaggageTrain /></Dynamic>
     </group>
   );
 }
@@ -910,13 +910,13 @@ export function DeltaIsland() {
       <Runway />
       <Taxiways />
       <FieldLights />
-      <ApproachLights />
-      <Windsock pos={[0.0, 0, 0.66]} />
-      <ControlTower />
+      <Dynamic><ApproachLights /></Dynamic>
+      <Dynamic><Windsock pos={[0.0, 0, 0.66]} /></Dynamic>
+      <Dynamic><ControlTower /></Dynamic>
       <Headquarters />
       <Apron />
-      <LandingJet phase={0} s={1.2} />
-      <LandingJet phase={LOOP / 2} s={1.42} />
+      <Dynamic><LandingJet phase={0} s={1.2} /></Dynamic>
+      <Dynamic><LandingJet phase={LOOP / 2} s={1.42} /></Dynamic>
     </group>
   );
 }

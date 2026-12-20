@@ -81,7 +81,12 @@ svg { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; str
 .tiles.n2 { grid-template-columns: repeat(2, 1fr); max-width: 780px; gap: var(--gap); }
 .tiles.n1 { grid-template-columns: minmax(0, 360px); justify-content: center; }
 .tile { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 4px; border-radius: 12px; }
-.tile-3d { display: block; width: 100%; height: clamp(150px, 15vw, 230px); }
+.tile-3d { display: block; position: relative; overflow: hidden; width: 100%; height: clamp(150px, 15vw, 230px); }
+/* the island's still, until its 3D (.tile-live) has drawn over it; it lifts on hover like the 3D */
+.tile-poster { position: absolute; left: 50%; top: 50%; max-width: none; object-fit: contain; transform: translate(-50%, -50%); transition: transform 0.35s ease, opacity 0s; pointer-events: none; user-select: none; }
+.tile:hover .tile-poster, .tile:focus-visible .tile-poster { transform: translate(-50%, -55%) scale(1.04); }
+.tile-poster.off { opacity: 0; transition: transform 0.35s ease, opacity 0.3s ease 0.3s; }
+.tile-live { position: absolute; inset: 0; }
 .tile-text { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .tile-text b { font-size: 16px; line-height: 22px; font-weight: 600; transition: color var(--fast); }
 .tile-text small { font-size: 14px; line-height: 21px; color: var(--ink2); font-variant-numeric: tabular-nums; }

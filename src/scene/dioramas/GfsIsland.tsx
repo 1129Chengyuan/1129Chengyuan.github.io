@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { CanvasTexture, DoubleSide, Mesh, Plane, PlaneGeometry, SRGBColorSpace, Vector3, type Group, type Material, type MeshStandardMaterial } from 'three';
-import { Box, BoxInstances, chamferRect, Cyl, DeciduousTree, Plinth, prismGeometry, Sign, TieredPine, useClipWalls, useDisposable, type Pt, type Tier, type Vec3 } from '../islandHelpers';
+import { Dynamic, Box, BoxInstances, chamferRect, Cyl, DeciduousTree, Plinth, prismGeometry, Sign, TieredPine, useClipWalls, useDisposable, type Pt, type Tier, type Vec3 } from '../islandHelpers';
 import { createGlowTexture, createPanelWallTexture, createTrailerTexture, hash } from '../textures';
 import { Person, rigOf, stride, type Rig } from './CapstonePeople';
 import { AXLE_TO_REAR, DOCK_Z, FIELDS, HITCH_TO_AXLE, LANE_IN, LANE_OUT, LOOP_DOCKS, planTrucks, poseAt } from './gfsTrucks';
@@ -130,7 +130,7 @@ function Ground() {
       <BoxInstances items={lines.yellow} color="#E4B73E" rough={0.7} shadow={false} />
       {/* the pond: a stone edge, water set into the lawn */}
       <Slab pts={pondRim} y0={-0.01} y1={0.009} color="#BDB6A6" />
-      <Pond water={pondWater} />
+      <Dynamic><Pond water={pondWater} /></Dynamic>
     </group>
   );
 }
@@ -275,7 +275,9 @@ function DistributionCentre({ doors, lights }: { doors: MutableRefObject<(Group 
       <Sign text="Gordon Food Service" bg="#FFFFFF" fg={RED} w={0.5} h={0.07} pos={[-0.45, h - 0.095, z1 + 0.008]} glow={0.25} />
       {/* the dock doors, and a ground-level door for the forklift */}
       {DOCKS.map((x, i) => (
-        <DockDoor key={x} x={x} openRef={(g) => void (doors.current[i] = g)} lightRef={(m) => void (lights.current[i] = m)} />
+        <Dynamic key={x}>
+          <DockDoor x={x} openRef={(g) => void (doors.current[i] = g)} lightRef={(m) => void (lights.current[i] = m)} />
+        </Dynamic>
       ))}
       <group position={[SIDE_DOOR_X, 0, z1 + 0.0012]}>
         <Box size={[0.07, 0.085, 0.002]} pos={[0, 0.0425, 0.001]} color="#1B1815" shadow={false} />
@@ -295,7 +297,9 @@ function DistributionCentre({ doors, lights }: { doors: MutableRefObject<(Group 
       {/* on the roof: skylights, condensers, units */}
       <BoxInstances items={skylights} color="#C6DCEB" rough={0.3} shadow={false} />
       {[-0.75, -0.35, 0.05, 0.45].map((x, i) => (
-        <Condenser key={x} pos={[x, h, z0 + 0.12]} phase={i} />
+        <Dynamic key={x}>
+          <Condenser pos={[x, h, z0 + 0.12]} phase={i} />
+        </Dynamic>
       ))}
       <Box size={[0.12, 0.05, 0.09]} pos={[0.72, h + 0.025, z0 + 0.3]} color="#BFC3C7" />
       <Box size={[0.08, 0.04, 0.07]} pos={[-0.95, h + 0.02, z0 + 0.32]} color="#BFC3C7" />
@@ -949,15 +953,15 @@ export function GfsIsland() {
       <Ground />
       <DistributionCentre doors={doors} lights={lights} />
       <Headquarters />
-      <Flags />
+      <Dynamic><Flags /></Dynamic>
       <Monument />
       <Plantings />
       <ParkedCars />
       <LoadingTruck />
-      <Forklift />
-      <Semis plan={plan} doors={doors} lights={lights} />
-      <RoadTraffic period={plan.period} />
-      <HqPeople />
+      <Dynamic><Forklift /></Dynamic>
+      <Dynamic><Semis plan={plan} doors={doors} lights={lights} /></Dynamic>
+      <Dynamic><RoadTraffic period={plan.period} /></Dynamic>
+      <Dynamic><HqPeople /></Dynamic>
     </group>
   );
 }

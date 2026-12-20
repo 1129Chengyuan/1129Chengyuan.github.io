@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { useThree } from '@react-three/fiber';
-import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, Mesh, Object3D, Plane, Shape, ShapeUtils, ExtrudeGeometry, Vector2, Vector3, type Group, type Material, type Texture } from 'three';
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { useFrame, useThree } from '@react-three/fiber';
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, Object3D, Plane, Shape, ShapeUtils, ExtrudeGeometry, Vector2, Vector3, type Group, type Material, type MeshStandardMaterial, type Texture } from 'three';
 import { createGlowTexture, createSignTexture, hash } from './textures';
 
 /*
@@ -683,4 +684,273 @@ export function flowRibbonGeometry(points: Vec3[], width: number, uLen = 0.35, f
   g.setAttribute('color', new Float32BufferAttribute(col, 4));
   g.computeVertexNormals();
   return g;
+}
+
+
+/* ---------------- static merging ---------------- */
+
+/* the material settings that must match for meshes to share one draw */
+const MAT_KEYS = ['color', 'emissive', 'emissiveIntensity', 'roughness', 'metalness', 'map', 'emissiveMap', 'alphaMap', 'opacity', 'side', 'flatShading', 'vertexColors', 'toneMapped', 'depthWrite', 'depthTest', 'alphaTest', 'blending', 'envMapIntensity', 'wireframe', 'clippingPlanes'] as const;
+
+const ids = new WeakMap<object, number>();
+let nextId = 1;
+const idOf = (o: object) => {
+  if (!ids.has(o)) ids.set(o, nextId++);
+  return ids.get(o)!;
+};
+
+function matKey(m: Material): string {
+  const r = m as unknown as Record<string, unknown>;
+  return (
+    m.type +
+    MAT_KEYS.map((k) => {
+      const v = r[k];
+      if (v === undefined || v === null) return '';
+      if (v instanceof Color) return v.getHexString();
+      if (typeof v === 'object') return 'uuid' in (v as object) ? (v as { uuid: string }).uuid : idOf(v as object);
+      return String(v);
+    }).join('|')
+  );
+}
+
+/* layer 31: a merged mesh's sources stay in the scene, but no camera (shadow cameras included) draws them */
+const HIDDEN = 31;
+
+/** a mesh's geometry made ready to merge: unindexed, only the attributes its material uses, carried by `m` */
+function mergeable(mesh: Mesh, m: Matrix4): { key: string; geo: BufferGeometry } | null {
+  if (!mesh.isMesh || (mesh as InstancedMesh).isInstancedMesh || Array.isArray(mesh.material)) return null;
+  const mat = mesh.material as Material;
+  const geo = mesh.geometry;
+  if (mat.transparent || !geo.getAttribute('position') || Object.keys(geo.morphAttributes).length) return null;
+  const r = mat as unknown as Record<string, unknown>;
+  const needUv = !!(r.map || r.emissiveMap || r.alphaMap);
+  if (needUv && !geo.getAttribute('uv')) return null;
+  const color = geo.getAttribute('color');
+  const vc = !!mat.vertexColors && !!color;
+  const key = `${matKey(mat)}#${mesh.castShadow}${mesh.receiveShadow}${mesh.renderOrder}#${needUv}#${vc ? color.itemSize : 0}`;
+  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  for (const name of Object.keys(g.attributes)) if (!(name === 'position' || name === 'normal' || (name === 'uv' && needUv) || (name === 'color' && vc))) g.deleteAttribute(name);
+  if (!g.getAttribute('normal')) g.computeVertexNormals();
+  g.clearGroups();
+  g.applyMatrix4(m);
+  // a mirrored mesh: flip its triangles back, as three does when drawing it
+  if (m.determinant() < 0)
+    for (const a of Object.values(g.attributes) as BufferAttribute[]) {
+      const n = a.itemSize;
+      const arr = a.array as Float32Array;
+      for (let t = 0; t + 3 * n <= arr.length; t += 3 * n)
+        for (let c = 0; c < n; c++) [arr[t + n + c], arr[t + 2 * n + c]] = [arr[t + 2 * n + c], arr[t + n + c]];
+    }
+  return { key, geo: g };
+}
+
+interface Bucket {
+  parent: Object3D;
+  sources: Mesh[];
+  masks: number[];
+  merged: Mesh;
+}
+
+function bake(parent: Object3D, sources: Mesh[], geos: BufferGeometry[]): Bucket | null {
+  const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+  if (geos.length > 1) geos.forEach((g) => g.dispose());
+  if (!merged) return null;
+  const first = sources[0];
+  const mat = (first.material as Material).clone();
+  // keep following the invisible walls' planes, which move every frame
+  mat.clippingPlanes = (first.material as Material).clippingPlanes;
+  const out = new Mesh(merged, mat);
+  out.castShadow = first.castShadow;
+  out.receiveShadow = first.receiveShadow;
+  out.renderOrder = first.renderOrder;
+  out.userData.merged = true;
+  parent.add(out);
+  const masks = sources.map((s) => s.layers.mask);
+  sources.forEach((s) => s.layers.set(HIDDEN));
+  return { parent, sources, masks, merged: out };
+}
+
+function unbake(b: Bucket) {
+  b.parent.remove(b.merged);
+  b.merged.geometry.dispose();
+  (b.merged.material as Material).dispose();
+  b.sources.forEach((s, i) => (s.layers.mask = b.masks[i]));
+}
+
+/** buckets meshes by key and bakes every bucket of two or more into `parent` */
+function bakeAll(parent: Object3D, list: { mesh: Mesh; m: Matrix4 }[]): Bucket[] {
+  const groups = new Map<string, { sources: Mesh[]; geos: BufferGeometry[] }>();
+  for (const { mesh, m } of list) {
+    const r = mergeable(mesh, m);
+    if (!r) continue;
+    let b = groups.get(r.key);
+    if (!b) groups.set(r.key, (b = { sources: [], geos: [] }));
+    b.sources.push(mesh);
+    b.geos.push(r.geo);
+  }
+  const out: Bucket[] = [];
+  for (const b of groups.values()) {
+    if (b.sources.length < 2) {
+      b.geos.forEach((g) => g.dispose());
+      continue;
+    }
+    const k = bake(parent, b.sources, b.geos);
+    if (k) out.push(k);
+  }
+  return out;
+}
+
+/* a node's pose and visibility, and a mesh's look: what must not change under a merge */
+function snapOf(o: Object3D): number[] {
+  const out = [o.position.x, o.position.y, o.position.z, o.quaternion.x, o.quaternion.y, o.quaternion.z, o.quaternion.w, o.scale.x, o.scale.y, o.scale.z, o.visible ? 1 : 0];
+  const m = (o as Mesh).isMesh ? ((o as Mesh).material as MeshStandardMaterial) : null;
+  if (m) out.push(m.color?.getHex() ?? 0, m.emissive?.getHex() ?? 0, m.emissiveIntensity ?? 0, m.opacity);
+  return out;
+}
+
+/**
+ * A merge inside a Dynamic: `deep`, every mesh under `node` baked in its
+ * space (a whole car, moved by its group); or not, only its own leaf meshes.
+ * It watches every node between `node` and the meshes it baked.
+ */
+interface Unit {
+  node: Object3D;
+  deep: boolean;
+  buckets: Bucket[];
+  watch: Object3D[];
+  parents: Object3D[];
+  snap: number[][];
+}
+
+function makeUnit(node: Object3D, deep: boolean): Unit | null {
+  const list: { mesh: Mesh; m: Matrix4 }[] = [];
+  const watch = new Set<Object3D>();
+  const visit = (o: Object3D, m: Matrix4, path: Object3D[]) => {
+    for (const c of o.children) {
+      if (!c.visible || c.userData.merged) continue;
+      c.updateMatrix();
+      const cm = new Matrix4().multiplyMatrices(m, c.matrix);
+      if ((c as Mesh).isMesh && (deep || !c.children.length)) {
+        list.push({ mesh: c as Mesh, m: cm });
+        path.forEach((p) => watch.add(p));
+        watch.add(c);
+      }
+      if (deep && c.children.length) visit(c, cm, [...path, c]);
+    }
+  };
+  visit(node, new Matrix4(), []);
+  const buckets = bakeAll(node, list);
+  if (!buckets.length) return null;
+  // watch only what leads to a mesh that was baked
+  const baked = new Set(buckets.flatMap((b) => b.sources));
+  const keep = [...watch].filter((w) => baked.has(w as Mesh) || [...baked].some((b) => isAncestor(w, b)));
+  return { node, deep, buckets, watch: keep, parents: keep.map((w) => w.parent!), snap: keep.map(snapOf) };
+}
+
+function isAncestor(a: Object3D, b: Object3D) {
+  for (let p = b.parent; p; p = p.parent) if (p === a) return true;
+  return false;
+}
+
+/**
+ * Marks a subtree that moves (anything a useFrame touches, or that one
+ * reaches through a ref). `Static` merges it only part by part, and checks
+ * that what it merged stays put.
+ */
+export function Dynamic({ children }: { children: ReactNode }) {
+  return <group userData={{ dynamic: true }}>{children}</group>;
+}
+
+/**
+ * Cuts the draw calls an island costs. Everything outside a `Dynamic` is
+ * baked into a few meshes, one per distinct material (and shadow setting):
+ * hundreds of little boxes become a handful of draws, in the shadow pass
+ * too. Inside a `Dynamic`, the leaf meshes under each parent are merged in
+ * that parent's own space, so a car or a plane, moved by its group, still
+ * moves as one; and if anything ever moves, hides or recolours one of those
+ * merged meshes itself, that merge is undone on the spot. Instanced and
+ * transparent meshes are left as they are. The originals stay in the scene
+ * (so React still owns them), only on a layer no camera draws, and come
+ * back if this unmounts.
+ */
+export function Static({ children }: { children: ReactNode }) {
+  const ref = useRef<Group>(null);
+  const live = useRef<Bucket[]>([]);
+  const units_ = useRef<Unit[]>([]);
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    root.updateWorldMatrix(true, true);
+    const inv = new Matrix4().copy(root.matrixWorld).invert();
+    const m = new Matrix4();
+    const all: Bucket[] = [];
+    // outside Dynamic: one bucket per key across the whole subtree, in the root's space
+    const global = new Map<string, { sources: Mesh[]; geos: BufferGeometry[] }>();
+    const dynamicRoots: Object3D[] = [];
+    const walk = (o: Object3D) => {
+      if (!o.visible) return;
+      if (o.userData.dynamic) return void dynamicRoots.push(o);
+      const r = mergeable(o as Mesh, m.multiplyMatrices(inv, o.matrixWorld));
+      if (r) {
+        let b = global.get(r.key);
+        if (!b) global.set(r.key, (b = { sources: [], geos: [] }));
+        b.sources.push(o as Mesh);
+        b.geos.push(r.geo);
+      }
+      o.children.forEach(walk);
+    };
+    root.children.forEach(walk);
+    for (const b of global.values()) {
+      const k = bake(root, b.sources, b.geos);
+      if (k) all.push(k);
+    }
+    // inside: as big a rigid piece as holds still, found by trying the whole and splitting what moves
+    const units: Unit[] = [];
+    dynamicRoots.forEach((d) => {
+      const u = makeUnit(d, true);
+      if (u) units.push(u);
+    });
+    live.current = all;
+    units_.current = units;
+    return () => {
+      live.current.forEach(unbake);
+      units_.current.forEach((u) => u.buckets.forEach(unbake));
+      live.current = [];
+      units_.current = [];
+    };
+  }, []);
+  // watch the merged moving parts: a piece that moved inside splits into smaller ones
+  useFrame(() => {
+    const units = units_.current;
+    for (let i = units.length - 1; i >= 0; i--) {
+      const u = units[i];
+      let changed = false;
+      for (let j = 0; j < u.watch.length && !changed; j++) {
+        const w = u.watch[j];
+        if (w.parent !== u.parents[j]) {
+          changed = true;
+          break;
+        }
+        const now = snapOf(w);
+        const was = u.snap[j];
+        for (let k = 0; k < now.length; k++)
+          if (now[k] !== was[k]) {
+            changed = true;
+            break;
+          }
+      }
+      if (!changed) continue;
+      u.buckets.forEach(unbake);
+      units.splice(i, 1);
+      if (!u.deep) continue;
+      const leaf = makeUnit(u.node, false);
+      if (leaf) units.push(leaf);
+      for (const c of u.node.children)
+        if (c.children.length && !c.userData.merged) {
+          const d = makeUnit(c, true);
+          if (d) units.push(d);
+        }
+    }
+  });
+  return <group ref={ref}>{children}</group>;
 }

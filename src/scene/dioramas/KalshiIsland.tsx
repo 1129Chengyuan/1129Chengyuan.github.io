@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { BufferGeometry, Float32BufferAttribute, type Group, type Mesh } from 'three';
-import { Boulder, Box, Cyl, flowRibbonGeometry, prismGeometry, radialJitter, RockUnderside, TieredPine, useDisposable, type Pt, type Vec3 } from '../islandHelpers';
+import { Dynamic, Boulder, Box, Cyl, flowRibbonGeometry, prismGeometry, radialJitter, RockUnderside, TieredPine, useDisposable, type Pt, type Vec3 } from '../islandHelpers';
 import { createWaterTexture, hash } from '../textures';
 import { Person, rigOf } from './CapstonePeople';
 
@@ -618,12 +618,12 @@ export function KalshiIsland() {
   return (
     <group rotation-y={Math.PI / 4}>
       <IslandBody />
-      <Pool />
-      <RunningWater />
-      <Ripples />
-      <Data />
+      <Dynamic><Pool /></Dynamic>
+      <Dynamic><RunningWater /></Dynamic>
+      <Dynamic><Ripples /></Dynamic>
+      <Dynamic><Data /></Dynamic>
       <Lakehouse />
-      <Dock />
+      <Dynamic><Dock /></Dynamic>
       <Plants />
       <Lanterns />
     </group>

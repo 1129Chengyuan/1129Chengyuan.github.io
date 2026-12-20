@@ -26,8 +26,9 @@ the header (Home · About · Case studies, and a dark Resume pill), the hero
 (kicker, serif headline, one line, a **3D Islands / List view** switch),
 the islands in three ruled sections (Experience, Projects, Education), three
 read-more links, the footer. **100% procedural** islands (three.js geometry
-+ `CanvasTexture`s; no `.glb` or image files). Without WebGL the tiles show
-their text only.
++ `CanvasTexture`s; no `.glb` or image files; the only images are the
+tiles' posters, rendered from the islands). Without WebGL the tiles show
+their posters.
 
 - `src/data/resume.ts` — **`RESUME`** (ordered: Capstone, Delta, GFS,
   SmallDB, Kalshi, Pokémon, Georgia Tech) and **`PROFILE`**. Per entry: `id` picks its
@@ -47,7 +48,19 @@ their text only.
   its own small canvas inside the page, so it scrolls with its text (a
   single canvas fixed behind the page, drawing every tile through drei
   `View`s, lagged visibly behind scrolling); a tile off screen stops
-  rendering (IntersectionObserver → `frameloop="never"`). Each frames its
+  rendering (IntersectionObserver → `frameloop="never"`); its canvas is
+  only built within ~¾ of a screen of the view (and torn down beyond),
+  canvases starting one at a time, fading in once drawn. The 3D loads
+  lazily, only once the page has loaded and the browser is idle; until a
+  tile's island has drawn, it shows a still of it (`src/posters.ts`:
+  `src/assets/posters/<id>.webp`, rendered by `node scripts/posters.mjs`
+  against the dev server via its dev-only `/?poster=<id>` stage; **re-render
+  them when an island changes**), cropped so it lines up with the 3D. On touch screens or small machines
+  (`LITE`) tiles draw at 30 fps, at a 1.5× pixel ratio, with smaller shadow
+  maps. Every island is wrapped in `Static` (islandHelpers), which bakes
+  the meshes that never move into one mesh per material; whatever a
+  `useFrame` moves must sit inside a `Dynamic` (merged only as rigid parts,
+  split again automatically if anything inside moves). Each frames its
   island with its own camera from the island's bounding
   sphere (so tall and flat islands fill their tiles alike), backing off if
   any mesh would still overflow. `TIGHT_FIT` islands (all but Pokémon) are
