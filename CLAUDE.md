@@ -63,6 +63,10 @@ their text only.
   diagonal) faces the default camera.
 - `src/scene/dioramas/` — one island per entry. Stills of some of them are
   the case-study pictures (`public/assets/islands/*.png`).
+  Capstone plays a looping street scene (traffic, a cab drop-off, a subway
+  in its plinth); its plaza crowd lives in `CapstonePeople.tsx`. Nothing
+  pops in or out of sight: cars and trains pass through invisible walls
+  (clipping planes), people walk into the tower or out of the cab.
 - `src/scene/textures.ts` — cached textures: signs, runway, brick, clock
   dial, paving, glow.
 - `src/hero/` + `hero.html` — an earlier standalone diorama (Kalshi

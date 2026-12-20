@@ -1,16 +1,29 @@
-import { useMemo } from 'react';
-import { BufferGeometry, Color, Float32BufferAttribute } from 'three';
-import { Boulder, Box, BoxInstances, Cyl, prismGeometry, useDisposable, type Pt, type Vec3 } from '../islandHelpers';
+import { useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, Plane, Vector3, type Group, type Material } from 'three';
+import { Box, BoxInstances, Cyl, prismGeometry, useDisposable, type Pt, type Vec3 } from '../islandHelpers';
 import { createGlowTexture, hash } from '../textures';
+import { Person, PlazaPeople, rigOf, stride, type Rig } from './CapstonePeople';
 
 /*
  * Capstone: a slate-glass office tower on a chamfered, octagonal island. The
  * tower's front face carries a folded V of faceted panels running from the
  * crown down to the corner; the curtain wall is a dark grid with a few warm
  * lit windows; the roof is a parapeted deck with rooftop plant. Around its
- * foot a pale plaza with grass beds, egg-shaped trees, street lamps and a few
- * people; a slate road with one car runs along the right edge. Under the cap,
- * a shallow band of layered earth tapers in, studded with stones.
+ * foot a pale plaza with grass beds, egg-shaped trees, street lamps and
+ * people (CapstonePeople); a slate road runs along the right edge.
+ *
+ * No earth underneath: the block stands on a modern plinth, like an
+ * architect's model. Under the road slab, a dark reveal, then a pale concrete
+ * band with a long glazed slot in its front: a lit subway tunnel, tiled, with
+ * a line stripe and rails, where a train runs through. Below, two smaller
+ * stepped tiers, each with a warm LED strip glowing under its overhang.
+ *
+ * It plays a 16-second loop: cars stream along the road, appearing and
+ * vanishing through invisible walls at its ends (the train does the same at
+ * the tunnel's ends); a yellow cab pulls up at the gap in the beds, someone
+ * gets out of its side and walks across the plaza, the lobby doors slide
+ * open, and they go in.
  */
 
 /* ---------------- the island ---------------- */
@@ -46,16 +59,6 @@ const CAP_T = 0.3;
 const CAP = '#6F7C8F';
 const CAP_EDGE = '#5E6A7C';
 
-/* earth bands: [depth below the cap, scale at the band's bottom, colour] */
-const BANDS: [number, number, string][] = [
-  [0.26, 0.96, '#A67B6A'],
-  [0.06, 0.94, '#7E5949'],
-  [0.26, 0.76, '#986F5F'],
-  [0.06, 0.72, '#755141'],
-  [0.22, 0.42, '#8B6353'],
-  [0.14, 0.14, '#6F4C3E'],
-];
-
 function Solid({ geo, color, rough = 0.9 }: { geo: BufferGeometry; color: string; rough?: number }) {
   return (
     <mesh geometry={geo} castShadow receiveShadow>
@@ -76,66 +79,139 @@ function Cap() {
   );
 }
 
-function Earth() {
-  const outline = useMemo(() => scale(octagon(HALF, CHAMFER, 9.7, 0.05), 0.97), []);
-  const geos = useDisposable(() => {
+/* ---------------- the plinth ---------------- */
+
+/** a crisp octagon (no jitter: this is cast concrete), optionally with slots cut into its +z and +x sides */
+function crispOctagon(h: number, c: number, slot?: { w: number; d: number }): Pt[] {
+  if (!slot) return [[h - c, h], [h, h - c], [h, -h + c], [h - c, -h], [-h + c, -h], [-h, -h + c], [-h, h - c], [-h + c, h]];
+  const { w, d } = slot;
+  return [
+    [h - c, h],
+    [h, h - c],
+    [h, w], // the +x slot
+    [h - d, w],
+    [h - d, -w],
+    [h, -w],
+    [h, -h + c],
+    [h - c, -h],
+    [-h + c, -h],
+    [-h, -h + c],
+    [-h, h - c],
+    [-h + c, h],
+    [-w, h], // the +z slot
+    [-w, h - d],
+    [w, h - d],
+    [w, h],
+  ];
+}
+
+const PL = 0.965; // the plinth's top band, as a share of the cap's half-width
+const PL_H = HALF * PL;
+const GRAPHITE = '#4C535E';
+const LED = '#FFE3B5';
+/* the plinth, top down: [height, scale, colour, slotted?, scale at its foot]; 'led' is a glowing line, proud of the face */
+const PLINTH: [number, number, string, boolean, number][] = [
+  [0.06, PL, GRAPHITE, false, 1],
+  [0.26, PL, GRAPHITE, true, 1], // the subway band
+  [0.04, PL, GRAPHITE, false, 1],
+  [0.014, PL + 0.004, 'led', false, 1],
+  [0.2, 0.9, '#434A55', false, 1],
+  [0.014, 0.904, 'led', false, 1],
+  [0.16, 0.8, '#3A404A', false, 0.88], // tapering to its foot
+];
+/* the subway slots in the band's two front faces */
+const SLOT = { w: 0.95, d: 0.27 };
+const TUN_TOP = -CAP_T - 0.06;
+const TUN_BOT = TUN_TOP - 0.26;
+const TUN_BACK = PL_H - SLOT.d;
+const TUN_MID = (TUN_BACK + PL_H) / 2;
+
+function Plinth() {
+  const tiers = useDisposable(() => {
     let y = -CAP_T;
-    let s = 1;
-    const out = BANDS.map(([d, sb]) => {
-      const g = prismGeometry(scale(outline, s), y - d, y, sb / s);
-      y -= d;
-      s = sb;
-      return g;
-    });
-    return { list: out, dispose: () => out.forEach((g) => g.dispose()) };
-  }, [outline]);
+    const list: { geo: BufferGeometry; color: string }[] = [];
+    for (const [hgt, sc, color, slot, foot] of PLINTH) {
+      const outline = crispOctagon(HALF * sc, CHAMFER * sc, slot ? SLOT : undefined);
+      list.push({ geo: prismGeometry(outline, y - hgt, y, foot), color: color === 'led' ? LED : color });
+      y -= hgt;
+    }
+    return { list, dispose: () => list.forEach((t) => t.geo.dispose()) };
+  }, []);
   return (
     <group>
-      {geos.list.map((g, i) => (
-        <Solid key={i} geo={g} color={BANDS[i][2]} />
-      ))}
-      <Stones />
+      {tiers.list.map((t, i) =>
+        t.color === LED ? (
+          <mesh key={i} geometry={t.geo}>
+            <meshStandardMaterial color={LED} emissive={LED} emissiveIntensity={1.4} toneMapped={false} />
+          </mesh>
+        ) : (
+          <Solid key={i} geo={t.geo} color={t.color} rough={0.85} />
+        ),
+      )}
+      <Subway />
+      {/* the second line, behind the road-side face */}
+      <group rotation-y={Math.PI / 2}>
+        <Subway offset={4.5} />
+      </group>
     </group>
   );
 }
 
-/** Depth y (negative) → the earth's half-width scale there. */
-function earthScaleAt(y: number) {
-  let top = -CAP_T;
-  let s = 1;
-  for (const [d, sb] of BANDS) {
-    if (y >= top - d) return s + ((top - y) / d) * (sb - s);
-    top -= d;
-    s = sb;
-  }
-  return 0.04;
-}
-
-/* stones sit in two rings, along the dark seams between bands */
-function Stones() {
-  const stones = useMemo(() => {
-    const out: { pos: Vec3; r: number; seed: number }[] = [];
-    const rings = [
-      { y: -CAP_T - 0.29, n: 12 },
-      { y: -CAP_T - 0.61, n: 10 },
-    ];
-    rings.forEach(({ y, n }, ri) => {
-      for (let i = 0; i < n; i++) {
-        const seed = ri * 50 + i;
-        const a = ((i + hash(seed) * 0.6) / n) * Math.PI * 2;
-        // the octagon's radius at angle a (between the half-width and the corner cut)
-        const ca = Math.abs(Math.cos(a)) + Math.abs(Math.sin(a));
-        const r = (HALF * 0.97 * earthScaleAt(y) * Math.min(1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), (2 * HALF - CHAMFER) / HALF / ca)) * 0.985;
-        out.push({ pos: [Math.sin(a) * r, y + (hash(seed * 3) - 0.5) * 0.08, Math.cos(a) * r], r: 0.07 + hash(seed * 7) * 0.04, seed });
-      }
-    });
-    return out;
-  }, []);
+/** the tunnel behind the glazed slot: tiled back wall with a line stripe, ceiling light, rails, and a train */
+function Subway({ offset = 0 }: { offset?: number }) {
+  const train = useRef<Group>(null);
+  const frame = useRef<Group>(null);
+  const walls = useWalls('x', SLOT.w);
+  const still = useMemo(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
+  useLayoutEffect(() => walls.clip(train.current), [walls]);
+  const TRAIN_LEN = 3 * 0.38;
+  useFrame(({ clock }) => {
+    walls.follow(frame.current);
+    if (!train.current) return;
+    // a train every 9 seconds, alternating direction, gliding through in 3.2
+    const T = still ? 1.6 : clock.elapsedTime + 2 + offset;
+    const n = Math.floor(T / 9);
+    const k = clamp01((T % 9) / 3.2);
+    const run = SLOT.w + TRAIN_LEN / 2 + 0.05;
+    const x = -run + 2 * run * k;
+    train.current.position.x = n % 2 ? -x : x;
+  });
+  const TILE = '#ECE7DE';
+  const BLUE = '#2F6BC4';
+  const W = SLOT.w * 2;
+  const H = TUN_TOP - TUN_BOT;
+  const trackY = TUN_BOT + 0.008;
   return (
-    <group>
-      {stones.map((s) => (
-        <Boulder key={s.seed} pos={s.pos} r={s.r} seed={s.seed + 3} color={s.seed % 3 ? '#B5B1AC' : '#A29E99'} squash={0.65} />
+    <group ref={frame}>
+      {/* back wall, lit a little from within */}
+      <Box size={[W, H, 0.01]} pos={[0, (TUN_TOP + TUN_BOT) / 2, TUN_BACK + 0.005]} color={TILE} glow={0.95} emissive="#FFF1DC" shadow={false} />
+      <Box size={[W, 0.026, 0.006]} pos={[0, TUN_BOT + 0.13, TUN_BACK + 0.012]} color={BLUE} glow={0.3} shadow={false} />
+      {[-0.6, 0, 0.6].map((x) => (
+        <Box key={x} size={[0.16, 0.034, 0.006]} pos={[x, TUN_BOT + 0.19, TUN_BACK + 0.012]} color="#1F2633" shadow={false} />
       ))}
+      {/* ceiling light strip */}
+      <Box size={[W - 0.1, 0.006, 0.03]} pos={[0, TUN_TOP - 0.004, TUN_MID]} color="#FFF6E6" glow={1.2} emissive="#FFF1DA" shadow={false} />
+      {/* trackbed and rails */}
+      <Box size={[W, 0.008, 0.17]} pos={[0, TUN_BOT + 0.004, TUN_MID]} color="#3E3A36" shadow={false} />
+      {[-0.035, 0.035].map((z) => (
+        <Box key={z} size={[W, 0.006, 0.006]} pos={[0, trackY + 0.003, TUN_MID + z]} color="#A7ABB2" metal={0.6} rough={0.3} shadow={false} />
+      ))}
+      {/* the glazing, with slim mullions */}
+      <Box size={[W, H, 0.004]} pos={[0, (TUN_TOP + TUN_BOT) / 2, PL_H - 0.006]} color="#CFE0EE" transparent opacity={0.14} rough={0.1} />
+      {[-0.95, 0, 0.95].map((x) => (
+        <Box key={x} size={[0.012, H, 0.012]} pos={[x, (TUN_TOP + TUN_BOT) / 2, PL_H - 0.006]} color="#2E333B" shadow={false} />
+      ))}
+      {/* the train: three silver cars with lit windows and a blue stripe */}
+      <group ref={train} position={[0, trackY + 0.006, TUN_MID]}>
+        {[-0.38, 0, 0.38].map((x) => (
+          <group key={x} position={[x, 0, 0]}>
+            <Box size={[0.36, 0.115, 0.13]} pos={[0, 0.0625, 0]} color="#C9CED6" rough={0.35} metal={0.4} />
+            <Box size={[0.3, 0.036, 0.132]} pos={[0, 0.082, 0]} color="#FFE7BD" glow={0.7} emissive="#FFE2AE" shadow={false} />
+            <Box size={[0.36, 0.012, 0.132]} pos={[0, 0.04, 0]} color={BLUE} shadow={false} />
+            <Box size={[0.34, 0.006, 0.12]} pos={[0, 0.123, 0]} color="#9AA1AB" shadow={false} />
+          </group>
+        ))}
+      </group>
     </group>
   );
 }
@@ -365,9 +441,6 @@ function Plaza() {
       {LAMPS.map(([x, z], i) => (
         <StreetLamp key={i} pos={[x, P.h, z]} glow={glow} />
       ))}
-      {PEOPLE.map(([x, z, r], i) => (
-        <Person key={i} pos={[x, P.h, z]} rot={r} seed={i} />
-      ))}
     </group>
   );
 }
@@ -399,15 +472,6 @@ const LAMPS: [number, number][] = [
   [0.93, 0.7],
   [0.93, -0.3],
   [0.93, -1.3],
-];
-
-/* [x, z, facing] */
-const PEOPLE: [number, number, number][] = [
-  [-0.05, 0.4, 0.3],
-  [-0.12, 0.62, 2.8],
-  [0.0, 1.0, 0.1],
-  [-0.78, 1.05, 1.4],
-  [-0.15, 1.28, -0.4],
 ];
 
 /** A stretched, faceted egg on a short trunk. */
@@ -445,28 +509,13 @@ function StreetLamp({ pos, glow }: { pos: Vec3; glow: ReturnType<typeof createGl
   );
 }
 
-function Person({ pos, rot, seed }: { pos: Vec3; rot: number; seed: number }) {
-  const coats = ['#3A4150', '#5B4A42', '#2F3A48', '#6B6F78'];
-  return (
-    <group position={pos} rotation={[0, rot, 0]}>
-      <Box size={[0.014, 0.04, 0.012]} pos={[-0.007, 0.02, 0]} color="#2A2A2E" shadow={false} />
-      <Box size={[0.014, 0.04, 0.012]} pos={[0.007, 0.02, 0]} color="#2A2A2E" shadow={false} />
-      <Box size={[0.032, 0.05, 0.02]} pos={[0, 0.065, 0]} color={coats[seed % 4]} />
-      <mesh position={[0, 0.102, 0]} castShadow>
-        <sphereGeometry args={[0.012, 6, 5]} />
-        <meshStandardMaterial color="#D9B79C" roughness={0.8} flatShading />
-      </mesh>
-    </group>
-  );
-}
-
 /* ---------------- the road ---------------- */
 
-function Car({ pos, rot }: { pos: Vec3; rot: number }) {
+function Car({ color = '#E6D4BF' }: { color?: string }) {
   return (
-    <group position={pos} rotation={[0, rot, 0]}>
-      <Box size={[0.13, 0.055, 0.26]} pos={[0, 0.045, 0]} color="#E6D4BF" rough={0.6} />
-      <Box size={[0.115, 0.05, 0.14]} pos={[0, 0.097, -0.02]} color="#E6D4BF" rough={0.6} />
+    <group>
+      <Box size={[0.13, 0.055, 0.26]} pos={[0, 0.045, 0]} color={color} rough={0.6} />
+      <Box size={[0.115, 0.05, 0.14]} pos={[0, 0.097, -0.02]} color={color} rough={0.6} />
       <Box size={[0.12, 0.036, 0.142]} pos={[0, 0.097, -0.02]} color="#4F5866" rough={0.3} shadow={false} />
       <Box size={[0.1, 0.05, 0.004]} pos={[0, 0.097, 0.052]} color="#4F5866" rough={0.3} shadow={false} />
       {[
@@ -481,25 +530,228 @@ function Car({ pos, rot }: { pos: Vec3; rot: number }) {
   );
 }
 
-function Road() {
+/* ---------------- the loop: traffic and a drop-off ---------------- */
+
+const LOOP = 16; // seconds
+const CAR_S = 1.35; // cars are drawn a little larger than life, to read in a small tile
+const NEAR_X = 1.22; // the lane by the curb, heading to the front (+z)
+const FAR_X = 1.52; // the far lane, heading back (-z)
+/* where the invisible walls stand across each lane: cars drive through them and are gone */
+const NEAR_END = 1.72;
+const FAR_END = 1.42;
+const PAST = 0.32; // far enough beyond a wall that a whole car is hidden
+const STOP_Z = 0.6; // at the gap between the right-hand beds, just short of the lamp
+/* the rider's walk: out of the cab's side (hidden in its body at first), up onto the plaza, to the lobby, and in */
+const WALK: Pt[] = [
+  [NEAR_X, STOP_Z],
+  [0.98, STOP_Z],
+  [0.22, 0.7],
+  [-0.3, 0.42],
+  [-0.32, 0.17],
+  [-0.32, -0.16], // inside the lobby: the tower hides them
+];
+const TO_DOOR = WALK.slice(1, 5).reduce((n, [x, z], i) => n + Math.hypot(x - WALK[i][0], z - WALK[i][1]), 0);
+const DOOR: Vec3 = [T_AT[0] + 0.18, 0.05, T_AT[1] + TW / 2 + 0.005];
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+const smooth = (v: number) => {
+  const k = clamp01(v);
+  return k * k * (3 - 2 * k);
+};
+/**
+ * The walls: clipping planes across a lane at z = ±end, kept in world space
+ * (the island bobs and turns), applied to every material of the cars in it.
+ */
+function useWalls(axis: 'x' | 'z', end: number) {
+  const gl = useThree((s) => s.gl);
+  gl.localClippingEnabled = true;
+  const local = useMemo(() => {
+    const n = axis === 'x' ? new Vector3(1, 0, 0) : new Vector3(0, 0, 1);
+    return [new Plane(n, end), new Plane(n.clone().negate(), end)];
+  }, [axis, end]);
+  const world = useMemo(() => local.map((p) => p.clone()), [local]);
+  const clip = (root: Group | null) => {
+    root?.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      const mats: Material[] = Array.isArray(o.material) ? o.material : [o.material];
+      mats.forEach((m) => {
+        m.clippingPlanes = world;
+        m.clipShadows = true; // so a hidden car casts no shadow either
+        m.side = DoubleSide; // the cut face shows the car's insides, so it reads solid, not hollow
+        m.needsUpdate = true;
+      });
+    });
+  };
+  const follow = (frame: Group | null) => {
+    if (!frame) return;
+    local.forEach((p, i) => world[i].copy(p).applyMatrix4(frame.matrixWorld));
+  };
+  return { clip, follow };
+}
+
+const WALK_LEN = WALK.slice(1).reduce((n, [x, z], i) => n + Math.hypot(x - WALK[i][0], z - WALK[i][1]), 0);
+/** the point `d` along the walk, and the heading there */
+function along(d: number): [number, number, number] {
+  let left = d;
+  for (let i = 1; i < WALK.length; i++) {
+    const [x0, z0] = WALK[i - 1];
+    const [x1, z1] = WALK[i];
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    if (left <= len || i === WALK.length - 1) {
+      const k = clamp01(left / len);
+      return [x0 + (x1 - x0) * k, z0 + (z1 - z0) * k, Math.atan2(x1 - x0, z1 - z0)];
+    }
+    left -= len;
+  }
+  return [WALK[0][0], WALK[0][1], 0];
+}
+
+/* the cab's day, in seconds into the loop */
+const CAB = { arrive: 0, stop: 2.4, leave: 5.2, gone: 7.4 };
+const RIDER = { walk: 2.9, speed: 0.36 };
+const RIDER_IN = RIDER.walk + TO_DOOR / RIDER.speed; // reaches the doors
+const RIDER_GONE = RIDER.walk + WALK_LEN / RIDER.speed; // well inside
+const PASSER = { from: 9.2, to: 12.6 };
+
+function Traffic({ door }: { door: MutableRefObject<number> }) {
+  const cab = useRef<Group>(null);
+  const passer = useRef<Group>(null);
+  const far = [useRef<Group>(null), useRef<Group>(null), useRef<Group>(null)];
+  const rider = useRef<Group>(null);
+  const riderRig = useRef<Rig | null>(null);
+  const open = useRef(0);
+  const doorL = useRef<Group>(null);
+  const doorR = useRef<Group>(null);
+  const still = useMemo(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
+  const frame = useRef<Group>(null);
+  const nearLane = useRef<Group>(null);
+  const farLane = useRef<Group>(null);
+  const nearWalls = useWalls('z', NEAR_END);
+  const farWalls = useWalls('z', FAR_END);
+  useLayoutEffect(() => {
+    nearWalls.clip(nearLane.current);
+    farWalls.clip(farLane.current);
+  }, [nearWalls, farWalls]);
+
+  useFrame(({ clock }, delta) => {
+    nearWalls.follow(frame.current);
+    farWalls.follow(frame.current);
+    // with reduced motion, hold one frame: the cab stopped, its rider on the way in
+    const T = still ? 4.6 : clock.elapsedTime;
+    const t = T % LOOP;
+
+    // the cab: rolls in, slows to the curb, waits, pulls away
+    if (cab.current) {
+      const start = -NEAR_END - PAST;
+      const exit = NEAR_END + PAST;
+      let z: number;
+      if (t < CAB.stop) {
+        const k = t / CAB.stop;
+        z = start + (STOP_Z - start) * (1 - (1 - k) * (1 - k));
+      } else if (t < CAB.leave) z = STOP_Z;
+      else if (t < CAB.gone) {
+        const k = (t - CAB.leave) / (CAB.gone - CAB.leave);
+        z = STOP_Z + (exit - STOP_Z) * k * k;
+      } else z = exit;
+      cab.current.position.set(NEAR_X, 0, z);
+    }
+
+    // a car passing by the curb between drop-offs
+    if (passer.current) {
+      const k = (t - PASSER.from) / (PASSER.to - PASSER.from);
+      const run = NEAR_END + PAST;
+      const z = k <= 0 ? -run : k >= 1 ? run : -run + 2 * run * k;
+      passer.current.position.set(NEAR_X, 0, z);
+    }
+
+    // the far lane streams the other way, never stopping
+    far.forEach((r, i) => {
+      if (!r.current) return;
+      const k = (T / 5.2 + i / 3) % 1;
+      const run = FAR_END + PAST;
+      r.current.position.set(FAR_X, 0, run - 2 * run * k);
+    });
+
+    // the rider: gets out of the cab's side, steps up onto the plaza, walks to the lobby and in.
+    // Before and after, they're inside the cab or the tower, which hide them.
+    if (rider.current) {
+      const shown = t > RIDER.walk - 0.2 && t < RIDER_GONE + 0.3;
+      rider.current.visible = shown;
+      if (shown) {
+        const d = Math.max(0, (t - RIDER.walk) * RIDER.speed);
+        const [x, z, heading] = along(Math.min(d, WALK_LEN));
+        const walking = t > RIDER.walk && t < RIDER_GONE;
+        riderRig.current ??= rigOf(rider.current.children[0] as Group);
+        const bob = stride(riderRig.current, (t - RIDER.walk) * 14, walking ? 1 : 0);
+        const kerb = smooth((P.x1 + 0.04 - x) / 0.06) * P.h; // the step up from the road
+        rider.current.position.set(x, kerb + bob, z);
+        rider.current.rotation.y = t < RIDER.walk ? -Math.PI / 2 : heading;
+      }
+    }
+
+    // the lobby doors slide open for anyone coming or going, and close behind them
+    const riderNear = t > RIDER_IN - 1.1 && t < RIDER_IN + 0.9;
+    const want = riderNear || door.current > 0 ? 1 : 0;
+    open.current += (want - open.current) * (1 - Math.exp(-6 * Math.min(delta, 0.1)));
+    if (doorL.current) doorL.current.position.x = -0.07 - open.current * 0.11;
+    if (doorR.current) doorR.current.position.x = 0.07 + open.current * 0.11;
+  });
+
   return (
-    <group>
-      {/* a curb lip where the plaza meets the road */}
-      <Box size={[0.04, 0.055, P.z1 - P.z0]} pos={[P.x1 + 0.02, 0.0275, (P.z0 + P.z1) / 2]} color={CURB} />
-      <group scale={1.35}>
-        <Car pos={[0.92, 0, 0.55]} rot={0.15} />
+    <group ref={frame}>
+      <group ref={nearLane}>
+        <group ref={cab} scale={CAR_S}>
+          <Car color="#E9B949" />
+          {/* the roof light */}
+          <Box size={[0.05, 0.02, 0.025]} pos={[0, 0.132, -0.02]} color="#FFF3D6" glow={0.6} emissive="#FFE2A0" shadow={false} />
+        </group>
+        <group ref={passer} scale={CAR_S}>
+          <Car color="#E6D4BF" />
+        </group>
+      </group>
+      <group ref={farLane}>
+        {['#5C6F8A', '#B5523F', '#D9D4CB'].map((c, i) => (
+          <group key={c} ref={far[i]} rotation-y={Math.PI} scale={CAR_S}>
+            <Car color={c} />
+          </group>
+        ))}
+      </group>
+      <group ref={rider}>
+        <Person seed={3} coat="#8A3B36" />
+      </group>
+      {/* two glass panels over the lit doorway, which slide apart */}
+      <group position={DOOR}>
+        <group ref={doorL}>
+          <Box size={[0.14, 0.25, 0.012]} pos={[0, 0.125, 0]} color="#3B4656" rough={0.25} metal={0.3} shadow={false} />
+        </group>
+        <group ref={doorR}>
+          <Box size={[0.14, 0.25, 0.012]} pos={[0, 0.125, 0]} color="#3B4656" rough={0.25} metal={0.3} shadow={false} />
+        </group>
       </group>
     </group>
   );
 }
 
+function Road({ door }: { door: MutableRefObject<number> }) {
+  return (
+    <group>
+      {/* a curb lip where the plaza meets the road */}
+      <Box size={[0.04, 0.055, P.z1 - P.z0]} pos={[P.x1 + 0.02, 0.0275, (P.z0 + P.z1) / 2]} color={CURB} />
+      <Traffic door={door} />
+    </group>
+  );
+}
+
 export function CapstoneIsland() {
+  // set by the walkers when one wants the lobby doors open
+  const door = useRef(0);
   return (
     <group>
       <Cap />
-      <Earth />
+      <Plinth />
       <Plaza />
-      <Road />
+      <PlazaPeople door={door} />
+      <Road door={door} />
       <Tower />
     </group>
   );
