@@ -49,7 +49,12 @@ their text only.
   `View`s, lagged visibly behind scrolling); a tile off screen stops
   rendering (IntersectionObserver → `frameloop="never"`). Each frames its
   island with its own camera from the island's bounding
-  sphere (so tall and flat islands fill their tiles alike). Idle bob; hover
+  sphere (so tall and flat islands fill their tiles alike), backing off if
+  any mesh would still overflow. `TIGHT_FIT` islands (all but Pokémon) are
+  instead framed by their on-screen extent (box corners per mesh; a big
+  mesh's own vertices, since a turned frame's boxes overshoot): centred and filling the tile,
+  with room above for the hover lift; in the focus view their camera eases
+  in and out as they turn (`FollowFit`), so a long island fills it side-on. Idle bob; hover
   lifts and grows it. The focus view has its own canvas (`FocusCanvas`)
   where the island turns slowly and can be dragged round (drei
   `OrbitControls`: no zoom or pan). Daylight studio lights (local
@@ -59,16 +64,43 @@ their text only.
   holes), `IslandBase` (cap on a tapered skirt with embedded boulders),
   `TieredPine`, `DeciduousTree`, `Boulder`, `PostLantern`, `FramedWindow`
   (recessed in a real trim frame), `GableRoof`, `Deck`, `Sign`,
-  `BoxInstances`. y = 0 is the top of the island cap; `FRONT` (the +x/+z
-  diagonal) faces the default camera.
+  `BoxInstances`, `useClipWalls`; `chamferRect` + `Plinth` (a clean tiered
+  model base, its tiers `[h, inset, color, glow, foot]`), `RockUnderside`
+  (a floating island's jagged underside, banded earth and rock, with hanging
+  points) and `flowRibbonGeometry` (a ribbon along a 3D polyline that folds
+  over edges, u along its length for scrolling water or glow, an optional
+  fade at its end). y = 0 is the top of the island cap; `FRONT` (the +x/+z
+  diagonal) faces the default camera; several islands are laid out in a group
+  turned π/4, so there x runs across the view and +z comes toward it.
 - `src/scene/dioramas/` — one island per entry. Stills of some of them are
   the case-study pictures (`public/assets/islands/*.png`).
-  Capstone plays a looping street scene (traffic, a cab drop-off, a subway
-  in its plinth); its plaza crowd lives in `CapstonePeople.tsx`. Nothing
-  pops in or out of sight: cars and trains pass through invisible walls
-  (clipping planes), people walk into the tower or out of the cab.
+  Capstone is 7 World Trade Center on its real street plan (its office
+  shaft compressed so the street block reads at tile size) (the park with
+  Split Star, the lobby's scrolling LED wall), playing a looping street scene
+  (traffic, a cab drop-off, a subway in its plinth); its plaza crowd lives in
+  `CapstonePeople.tsx`. Delta is an airfield on a clean model base, runway
+  27R/9L laid across the view: two jets in Delta colours land in a loop
+  (approach lights with a running strobe, flare, tyre smoke, rollout, exit,
+  taxi), with the tower, an apron, and a small HQ tucked into a corner.
+  Nothing pops in or out of sight: cars, trains and planes pass through
+  invisible walls (`useClipWalls`, clipping planes), people walk into the
+  tower or out of the cab. GFS is a square plinth: the HQ (precast and glass,
+  entry pavilion, flags) beside a distribution centre whose dock doors roll
+  up for tractor-trailers that pull in, back into a door, load and leave
+  (`gfsTrucks.ts` plans their tractor-trailer kinematics ahead of time
+  into a pose table), with road traffic, a forklift and a pond. Georgia
+  Tech is Tech Tower (brick and granite, arched third floor, lit TECH
+  signs) on its hill over a lawn of paths, students walking in and out of
+  its porch, sitting, tossing a frisbee, and the Ramblin' Wreck on the
+  drive. SmallDB and Kalshi are abstract floating islands: SmallDB's copper
+  towers and a big database drum (the icon), amber channels pulsing data
+  into it and over the edge in glowing falls, a cabin and a lantern islet;
+  Kalshi's glass lakehouse on a rock terrace, a turquoise cascade into a
+  faceted pool (the lake) with data cubes riding the water, a dock and a
+  waterfall off the front.
 - `src/scene/textures.ts` — cached textures: signs, runway, brick, clock
-  dial, paving, glow.
+  dial, paving, glow, LED text, GFS trailer livery and panel walls, the TECH
+  sign, running water and glow pulses.
 - `src/hero/` + `hero.html` — an earlier standalone diorama (Kalshi
   lakehouse), built as a second Vite entry.
 - `archive/` — earlier home pages (the kit-based city and the procedural

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { BufferGeometry, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, Object3D, Shape, ShapeUtils, ExtrudeGeometry, Vector2, type Texture } from 'three';
+import { useThree } from '@react-three/fiber';
+import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, Mesh, Object3D, Plane, Shape, ShapeUtils, ExtrudeGeometry, Vector2, Vector3, type Group, type Material, type Texture } from 'three';
 import { createGlowTexture, createSignTexture, hash } from './textures';
 
 /*
@@ -450,3 +451,236 @@ export function Bench({ pos, rot = 0 }: { pos: Vec3; rot?: number }) {
   );
 }
 
+/* ---------------- invisible walls ---------------- */
+
+/**
+ * Invisible walls: two clipping planes across an axis at ±end of a frame
+ * group, kept in world space (the island bobs and turns), applied to every
+ * material under a root. Whatever moves through them (cars, trains, planes)
+ * is cut off cleanly at the wall instead of popping in or out of sight. Call
+ * `clip(root)` once it mounts and `follow(frame)` every frame.
+ */
+export function useClipWalls(axis: 'x' | 'z', end: number) {
+  const gl = useThree((s) => s.gl);
+  gl.localClippingEnabled = true;
+  const local = useMemo(() => {
+    const n = axis === 'x' ? new Vector3(1, 0, 0) : new Vector3(0, 0, 1);
+    return [new Plane(n, end), new Plane(n.clone().negate(), end)];
+  }, [axis, end]);
+  const world = useMemo(() => local.map((p) => p.clone()), [local]);
+  const clip = (root: Group | null) => {
+    root?.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      const mats: Material[] = Array.isArray(o.material) ? o.material : [o.material];
+      mats.forEach((mt) => {
+        mt.clippingPlanes = world;
+        mt.clipShadows = true; // so a hidden car casts no shadow either
+        mt.side = DoubleSide; // the cut face shows the car's insides, so it reads solid, not hollow
+        mt.needsUpdate = true;
+      });
+    });
+  };
+  const follow = (frame: Group | null) => {
+    if (!frame) return;
+    local.forEach((p, i) => world[i].copy(p).applyMatrix4(frame.matrixWorld));
+  };
+  return { clip, follow };
+}
+
+/* ---------------- clean model bases ---------------- */
+
+/** a rectangle with its corners cut, as points (x, z) */
+export function chamferRect(x0: number, x1: number, z0: number, z1: number, c: number): Pt[] {
+  return [
+    [x0 + c, z0],
+    [x1 - c, z0],
+    [x1, z0 + c],
+    [x1, z1 - c],
+    [x1 - c, z1],
+    [x0 + c, z1],
+    [x0, z1 - c],
+    [x0, z0 + c],
+  ];
+}
+
+/** one band of a plinth, top down: height, inset from the outline, colour, whether it glows, taper at its foot */
+export type Tier = [number, number, string, boolean, number];
+
+/**
+ * A clean model base: bands stacked downward from y = 0, each a prism of
+ * `outline(inset)`: a turf or paving top, painted sides, a glowing accent
+ * line, a dark foot.
+ */
+export function Plinth({ outline, tiers }: { outline: (inset: number) => Pt[]; tiers: Tier[] }) {
+  const list = useDisposable(() => {
+    let y = 0;
+    const out = tiers.map(([h, inset, color, glow, foot]) => {
+      const geo = prismGeometry(outline(inset), y - h, y, foot);
+      y -= h;
+      return { geo, color, glow };
+    });
+    return { out, dispose: () => out.forEach((t) => t.geo.dispose()) };
+  }, [outline, tiers]);
+  return (
+    <group>
+      {list.out.map((t, i) => (
+        <mesh key={i} geometry={t.geo} castShadow={!t.glow} receiveShadow>
+          <meshStandardMaterial color={t.color} roughness={0.85} emissive={t.color} emissiveIntensity={t.glow ? 1.1 : 0} toneMapped={!t.glow} flatShading />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/* ---------------- floating islands ---------------- */
+
+/**
+ * The underside of a floating island: from `outline` at y = 0, rings of
+ * jagged rock step down and in to a few hanging points, faceted and coloured
+ * in bands (earth just under the turf, then darker earth, then grey rock).
+ * `depth` is how far the main point hangs.
+ */
+export function rockUndersideGeometry(outline: Pt[], depth: number, seed: number, colors = ['#8A5A3C', '#6E4630', '#7C7F86', '#61656D']): BufferGeometry {
+  const rings = 7;
+  const n = outline.length;
+  const cx = outline.reduce((s, p) => s + p[0], 0) / n;
+  const cz = outline.reduce((s, p) => s + p[1], 0) / n;
+  // each ring: points shrunk toward the centre with jitter, and lower
+  const ring: Vec3[][] = [];
+  for (let k = 0; k <= rings; k++) {
+    const t = k / rings;
+    const row: Vec3[] = [];
+    for (let i = 0; i < n; i++) {
+      const [x, z] = outline[i];
+      const j = hash(seed * 7.3 + i * 3.1 + k * 11.7) - 0.5;
+      const shrink = k === 0 ? 1 : Math.max(0.04, (1 - t) ** 1.25 * (1 + j * 0.35));
+      const y = k === 0 ? 0 : -depth * (0.12 + 0.88 * t ** 0.85) * (1 + (hash(seed + i * 5.7 + k * 2.3) - 0.5) * 0.3);
+      row.push([cx + (x - cx) * shrink, y, cz + (z - cz) * shrink]);
+    }
+    ring.push(row);
+  }
+  const tip: Vec3 = [cx + (hash(seed * 2.1) - 0.5) * 0.2, -depth * 1.12, cz + (hash(seed * 3.3) - 0.5) * 0.2];
+  const pos: number[] = [];
+  const col: number[] = [];
+  const cols = colors.map((c) => new Color(c));
+  const shade = (y: number, i: number) => {
+    const t = -y / depth;
+    const c = cols[t < 0.14 ? 0 : t < 0.38 ? 1 : t < 0.7 ? 2 : 3].clone();
+    return c.multiplyScalar(0.92 + hash(seed + i * 1.7) * 0.16);
+  };
+  let face = 0;
+  const tri = (a: Vec3, b: Vec3, c: Vec3) => {
+    pos.push(...a, ...b, ...c);
+    const k = shade((a[1] + b[1] + c[1]) / 3, face++);
+    for (let q = 0; q < 3; q++) col.push(k.r, k.g, k.b);
+  };
+  for (let k = 0; k < rings; k++)
+    for (let i = 0; i < n; i++) {
+      const a = ring[k][i];
+      const b = ring[k][(i + 1) % n];
+      const c = ring[k + 1][(i + 1) % n];
+      const d = ring[k + 1][i];
+      tri(a, b, c);
+      tri(a, c, d);
+    }
+  for (let i = 0; i < n; i++) tri(ring[rings][i], ring[rings][(i + 1) % n], tip);
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new Float32BufferAttribute(col, 3));
+  // wound either way depending on the outline: make every face point outward (down and out)
+  g.computeVertexNormals();
+  const nrm = g.getAttribute('normal');
+  let out = 0;
+  for (let i = 0; i < nrm.count; i += 3) out += nrm.getY(i);
+  if (out > 0) {
+    for (let i = 0; i < pos.length; i += 9) for (let q = 0; q < 3; q++) [pos[i + 3 + q], pos[i + 6 + q]] = [pos[i + 6 + q], pos[i + 3 + q]];
+    g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+  }
+  return g;
+}
+
+/** a jagged rock underside, with a few stalactite points hanging from it */
+export function RockUnderside({ outline, depth, seed, colors, hangers = 3 }: { outline: Pt[]; depth: number; seed: number; colors?: string[]; hangers?: number }) {
+  const g = useDisposable(() => rockUndersideGeometry(outline, depth, seed, colors), [outline, depth, seed, colors]);
+  const drops = useMemo(() => {
+    const n = outline.length;
+    const cx = outline.reduce((s, p) => s + p[0], 0) / n;
+    const cz = outline.reduce((s, p) => s + p[1], 0) / n;
+    return Array.from({ length: hangers }, (_, i) => {
+      const [x, z] = outline[Math.floor(hash(seed * 4.7 + i * 9.1) * n)];
+      const k = 0.45 + hash(seed + i * 3.9) * 0.2;
+      return { x: cx + (x - cx) * k, z: cz + (z - cz) * k, h: depth * (0.35 + hash(seed * 1.3 + i) * 0.3), r: 0.1 + hash(seed + i * 7.3) * 0.08, y: -depth * (0.42 + hash(seed * 5.1 + i) * 0.15) };
+    });
+  }, [outline, depth, seed, hangers]);
+  return (
+    <group>
+      <mesh geometry={g} castShadow receiveShadow>
+        <meshStandardMaterial vertexColors roughness={0.95} flatShading />
+      </mesh>
+      {drops.map((d, i) => (
+        <mesh key={i} position={[d.x, d.y - d.h / 2, d.z]} rotation={[Math.PI, i * 1.3, 0]} castShadow>
+          <coneGeometry args={[d.r, d.h, 5]} />
+          <meshStandardMaterial color={i % 2 ? '#686C74' : '#5B5F67'} roughness={0.95} flatShading />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/* ---------------- flowing ribbons ---------------- */
+
+/**
+ * A ribbon `width` wide along a 3D polyline: flat on the ground where the
+ * line runs level, folding over edges and down cliff faces where it drops
+ * (its width keeps the last level direction's side). u runs along the length
+ * (in units / `uLen`), v across, so a scrolling texture runs along it. With
+ * `fade`, an RGBA colour attribute fades it out over its last `fade` units.
+ */
+export function flowRibbonGeometry(points: Vec3[], width: number, uLen = 0.35, fade = 0): BufferGeometry {
+  const dense: Vec3[] = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 0.02));
+    for (let k = i ? 1 : 0; k <= n; k++) dense.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n, a[2] + ((b[2] - a[2]) * k) / n]);
+  }
+  const len: number[] = [0];
+  for (let i = 1; i < dense.length; i++) len.push(len[i - 1] + Math.hypot(dense[i][0] - dense[i - 1][0], dense[i][1] - dense[i - 1][1], dense[i][2] - dense[i - 1][2]));
+  const total = len[len.length - 1];
+  let side: Vec3 = [1, 0, 0];
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  const rows = dense.map((p, i) => {
+    const a = dense[Math.max(0, i - 1)];
+    const b = dense[Math.min(dense.length - 1, i + 1)];
+    const tx = b[0] - a[0];
+    const tz = b[2] - a[2];
+    const h = Math.hypot(tx, tz);
+    const t3 = Math.hypot(tx, b[1] - a[1], tz) || 1;
+    if (h / t3 > 0.35) side = [-tz / h, 0, tx / h];
+    const w = width / 2;
+    return [
+      [p[0] + side[0] * w, p[1], p[2] + side[2] * w],
+      [p[0] - side[0] * w, p[1], p[2] - side[2] * w],
+    ] as [Vec3, Vec3];
+  });
+  for (let i = 0; i < dense.length - 1; i++) {
+    const [l0, r0] = rows[i];
+    const [l1, r1] = rows[i + 1];
+    const u0 = len[i] / uLen;
+    const u1 = len[i + 1] / uLen;
+    pos.push(...l0, ...r0, ...l1, ...r0, ...r1, ...l1);
+    uv.push(u0, 1, u0, 0, u1, 1, u0, 0, u1, 0, u1, 1);
+    const a0 = fade ? Math.min(1, Math.max(0, (total - len[i]) / fade)) : 1;
+    const a1 = fade ? Math.min(1, Math.max(0, (total - len[i + 1]) / fade)) : 1;
+    for (const a of [a0, a0, a1, a0, a1, a1]) col.push(1, 1, 1, a);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new Float32BufferAttribute(col, 4));
+  g.computeVertexNormals();
+  return g;
+}

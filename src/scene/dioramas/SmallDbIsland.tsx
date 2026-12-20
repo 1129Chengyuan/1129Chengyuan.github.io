@@ -1,176 +1,612 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { CatmullRomCurve3, TubeGeometry, Vector3, type Mesh } from 'three';
-import { Box, BoxInstances, Cyl, Deck, FlankRocks, FramedWindow, FRONT, GableRoof, ISLAND, PostLantern, Prism, Sign, TieredPine, rim, useDisposable, type Vec3 } from '../islandHelpers';
+import type { Mesh, MeshStandardMaterial } from 'three';
+import { Box, Boulder, Cyl, Deck, FramedWindow, GableRoof, prismGeometry, radialJitter, RockUnderside, TieredPine, flowRibbonGeometry, useDisposable, type Pt, type Vec3 } from '../islandHelpers';
+import { createGlowTexture, createPulseTexture, hash } from '../textures';
 
 /*
- * SmallDB: an LSM-tree storage engine as a rock island with a vault carved
- * into its front. The cutaway cavity holds four framed shelves, one per tree
- * level (MemTable amber on top, then L0 slate blue, L1 teal, L2 steel, each
- * fuller than the last). A brick-and-steel intake house sits on the deck
- * above; copper WAL pipes descend from it into the vault, carrying glowing
- * write blocks onto the MemTable; three steel silos flank the right.
+ * SmallDB: not a system diagram but a place. A floating island of grey rock
+ * and olive turf, stepped up in terraces, with copper towers standing on the
+ * upper ones, dark-capped and threaded with glowing amber seams. At the
+ * front of the middle terrace stands the giveaway: a great copper database
+ * (the icon's three stacked drums, glowing between them), its seams pulsing
+ * one after another, top to bottom, like a flush running down the levels.
+ *
+ * Amber channels are cut into the terraces. They run from each tower down
+ * over the terrace edges and into the database, pulses and glowing blocks of
+ * data riding them in; out of its front, another channel carries them down
+ * to the lower turf and off the island's edge in a glowing fall that fades
+ * as it drops, and a second fall spills off the left. A timber cabin with lit
+ * windows sits on the lower terrace by its deck; stairs are cut into the rock;
+ * a little islet floats off to the right with a lantern tower, joined to the
+ * island by a rope bridge. Pines, bushes and boulders all round; the jagged
+ * rock underside hangs in points.
  */
 
-const R = ISLAND.R;
-const SKIRT = 1.0;
-const CUT = 0.9; // half-angle of the cutaway
-const BOTTOM = -ISLAND.cap - SKIRT;
-const COPPER = '#C07A45';
-const STEEL = '#363D48';
-const LEVELS = [
-  { color: '#F59E0B', n: 2, glow: 1.2 },
-  { color: '#5B9BD5', n: 3, glow: 0.45 },
-  { color: '#2E8B99', n: 4, glow: 0.4 },
-  { color: '#3D4856', n: 6, glow: 0.25 },
+const MID = 0.24;
+const UP = 0.48;
+const LEVEL = [0, MID, UP];
+const TURF = '#7F9A4C';
+const TURF_DK = '#6E8A42';
+const ROCK = '#7D7F86';
+const ROCK_DK = '#6A6C73';
+const COPPER = '#B8734A';
+const COPPER_DK = '#9A5E3B';
+const CAP = '#3A3437';
+const AMBER = '#FF9A30';
+const FALL = -0.85; // how far the falls drop below the turf
+
+const c45 = Math.SQRT1_2;
+/** the island is laid out in a frame turned to face the view (+z toward the camera); this takes a frame point to the world */
+const fw = ([x, z]: Pt): Pt => [x * c45 + z * c45, -x * c45 + z * c45];
+
+const ISLE: Pt[] = Array.from({ length: 18 }, (_, i) => {
+  const a = (i / 18) * Math.PI * 2;
+  const r = 1.36 + 0.09 * radialJitter(a, 2.4);
+  return [Math.sin(a) * r, Math.cos(a) * r];
+});
+const MID_POLY: Pt[] = [
+  [-1.12, -0.5],
+  [-0.92, -1.0],
+  [-0.35, -1.18],
+  [0.3, -1.16],
+  [0.82, -0.86],
+  [0.95, -0.36],
+  [0.86, 0.14],
+  [0.48, 0.36],
+  [0.08, 0.42],
+  [-0.38, 0.42],
+  [-0.84, 0.3],
+  [-1.08, 0.02],
 ];
-const TIER_Y = (i: number) => -0.36 - i * 0.2;
+const UP_POLY: Pt[] = [
+  [-0.8, -0.48],
+  [-0.7, -0.98],
+  [-0.22, -1.08],
+  [0.3, -1.04],
+  [0.62, -0.74],
+  [0.6, -0.3],
+  [0.26, -0.22],
+  [-0.3, -0.24],
+  [-0.66, -0.3],
+];
+const POLYS = [ISLE, MID_POLY, UP_POLY];
+const DB: Pt = [-0.08, 0.15];
+const DB_R = 0.27;
 
-/** Island with the front wedge of its skirt cut away, a floor in the cavity, and a lit back wall. */
-function VaultBase() {
-  const seed = 4.4;
-  const cap = useMemo(() => rim(R + 0.06, seed), []);
-  const skirt = useMemo(() => rim(R, seed, FRONT + CUT, FRONT - CUT + Math.PI * 2, 11), []);
-  const floor = useMemo(() => rim(R * ISLAND.taper + 0.32, seed, FRONT - CUT, FRONT + CUT, 4), []);
-  return (
-    <group>
-      <Prism outline={cap} y0={-ISLAND.cap} y1={0} color="#636B78" />
-      <Prism outline={skirt} y0={BOTTOM} y1={-ISLAND.cap} bottomScale={ISLAND.taper} color="#4A515E" />
-      <Prism outline={floor} y0={BOTTOM} y1={BOTTOM + 0.08} color="#3A404B" />
-      <FlankRocks seed={seed} R={R} skirtH={SKIRT} n={4} color="#6B7380" from={FRONT + CUT + 0.3} span={Math.PI * 2 - CUT * 2 - 0.6} />
-    </group>
-  );
-}
-
-/** The four LSM shelves in the cavity, in a frame facing out along the front bisector. */
-function Shelves() {
-  // set out toward the cavity mouth so the shelves show under the deck's overhang
-  const w = 1.0;
-  const d = 0.42;
-  const zc = 1.48;
-  const blocks = useMemo(
-    () =>
-      LEVELS.map((lv, i) => {
-        const bw = (w - 0.08) / lv.n;
-        return Array.from({ length: lv.n }, (_, k) => ({ pos: [-w / 2 + 0.04 + bw * (k + 0.5) + 0.12, TIER_Y(i) + 0.075, zc] as Vec3, size: [bw - 0.025, 0.11, d - 0.1] as Vec3 }));
-      }),
-    [],
-  );
-  const frame = useMemo(() => {
-    const out: { pos: Vec3; size: Vec3 }[] = [];
-    for (const x of [-w / 2 + 0.12, w / 2 + 0.12]) for (const z of [zc - d / 2, zc + d / 2]) out.push({ pos: [x, (BOTTOM + 0.08 - ISLAND.cap) / 2, z], size: [0.035, -ISLAND.cap - BOTTOM - 0.08, 0.035] });
-    LEVELS.forEach((_, i) => {
-      out.push({ pos: [0.12, TIER_Y(i), zc], size: [w, 0.025, d] });
-      out.push({ pos: [0.12, TIER_Y(i) + 0.005, zc + d / 2], size: [w + 0.04, 0.03, 0.025] });
-    });
-    return out;
-  }, []);
-  return (
-    <group rotation={[0, FRONT, 0]}>
-      <BoxInstances items={frame} color={STEEL} metal={0.4} rough={0.5} />
-      {LEVELS.map((lv, i) => (
-        <BoxInstances key={i} items={blocks[i]} color={lv.color} glow={lv.glow} rough={0.5} />
-      ))}
-      {/* stairs down the cavity's left side, from the mouth to the vault floor */}
-      <BoxInstances
-        items={Array.from({ length: 8 }, (_, k) => ({ pos: [-0.62, -0.25 - k * 0.11, 1.62 - k * 0.075] as Vec3, size: [0.2, 0.03, 0.1] as Vec3 }))}
-        color="#A9744F"
-      />
-      <Box size={[0.025, 0.025, 0.95]} pos={[-0.73, -0.5, 1.36]} rot={[-0.97, 0, 0]} color="#6B4430" />
-      {/* warm wash on the cavity floor, and one soft light filling the vault */}
-      <PostLantern pos={[0.85, BOTTOM + 0.08, 1.55]} />
-      <pointLight position={[0.1, -0.4, 2.0]} color="#FFC27A" intensity={2.2} distance={1.8} decay={2} />
-    </group>
-  );
-}
-
-/** Copper pipe from the house, over the cap edge and down into the vault; write blocks travel along it. */
-function WalPipe() {
-  const curve = useMemo(() => {
-    const out = (r: number, y: number, side = 0.08) => {
-      const a = FRONT + side;
-      return new Vector3(Math.sin(a) * r, y, Math.cos(a) * r);
-    };
-    return new CatmullRomCurve3([new Vector3(-0.3, 0.62, -0.3), new Vector3(0.2, 0.7, 0.2), out(1.5, 0.45), out(2.08, 0.15), out(2.12, -0.12), out(1.7, -0.19), out(1.2, -0.19)], false, 'catmullrom', 0.3);
-  }, []);
-  const tube = useDisposable(() => new TubeGeometry(curve, 64, 0.03, 8, false), [curve]);
-  const second = useDisposable(
-    () => new TubeGeometry(new CatmullRomCurve3([new Vector3(-0.1, 0.5, -0.45), new Vector3(0.6, 0.62, -0.5), new Vector3(1.05, 0.75, -0.55), new Vector3(1.1, 0.9, -0.25)]), 40, 0.022, 8, false),
-    [],
-  );
-  const blocks = useRef<(Mesh | null)[]>([]);
-  const n = 5;
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime;
-    blocks.current.forEach((m, i) => {
-      if (!m) return;
-      const k = (t * 0.14 + i / n) % 1;
-      m.position.copy(curve.getPointAt(k));
-      m.scale.setScalar(k > 0.94 ? Math.max(0.01, (1 - k) / 0.06) : 1);
-    });
+/** a polygon's edge with small jogs added, so cliffs read as faceted rock */
+function jag(poly: Pt[], seed: number, amount = 0.018): Pt[] {
+  const out: Pt[] = [];
+  poly.forEach((p, i) => {
+    const q = poly[(i + 1) % poly.length];
+    out.push(p);
+    for (const k of [0.33, 0.66]) {
+      const n: Pt = [-(q[1] - p[1]), q[0] - p[0]];
+      const l = Math.hypot(n[0], n[1]) || 1;
+      const j = (hash(seed + i * 3.1 + k * 7) - 0.5) * 2 * amount;
+      out.push([p[0] + (q[0] - p[0]) * k + (n[0] / l) * j, p[1] + (q[1] - p[1]) * k + (n[1] / l) * j]);
+    }
   });
+  return out;
+}
+
+const inside = (p: Pt, poly: Pt[]) => {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i];
+    const [xj, zj] = poly[j];
+    if (zi > p[1] !== zj > p[1] && p[0] < ((xj - xi) * (p[1] - zi)) / (zj - zi) + xi) c = !c;
+  }
+  return c;
+};
+
+/**
+ * A channel's path in the world: through frame points at terrace levels
+ * (-1 meaning off the island), stepping over each terrace's edge where it
+ * drops (a little way out from the cliff) and falling `FALL` off the island.
+ */
+function route(pts: [number, number, number][], lift = 0.006): Vec3[] {
+  const out: Vec3[] = [];
+  const add = (p: Pt, y: number) => {
+    const [x, z] = fw(p);
+    out.push([x, y, z]);
+  };
+  pts.forEach(([x, z, lv], i) => {
+    if (i === 0) return add([x, z], LEVEL[lv] + lift);
+    const [px, pz, plv] = pts[i - 1];
+    if (lv === plv) return add([x, z], LEVEL[lv] + lift);
+    // find where the segment leaves the higher level's polygon
+    const poly = POLYS[plv];
+    let lo = 0;
+    let hi = 1;
+    for (let k = 0; k < 24; k++) {
+      const m = (lo + hi) / 2;
+      if (inside([px + (x - px) * m, pz + (z - pz) * m], poly)) lo = m;
+      else hi = m;
+    }
+    const d = Math.hypot(x - px, z - pz);
+    const ux = (x - px) / d;
+    const uz = (z - pz) / d;
+    const e: Pt = [px + (x - px) * lo, pz + (z - pz) * lo];
+    const out1: Pt = [e[0] + ux * 0.04, e[1] + uz * 0.04];
+    add([e[0] - ux * 0.01, e[1] - uz * 0.01], LEVEL[plv] + lift);
+    add(out1, LEVEL[plv] + lift - 0.004);
+    if (lv < 0) return add(out1, FALL);
+    add([out1[0] + ux * 0.001, out1[1] + uz * 0.001], LEVEL[lv] + lift);
+    add([x, z], LEVEL[lv] + lift);
+  });
+  return out;
+}
+
+/* the channels: in from the towers to the database, out of it to the falls */
+const CHANNELS_IN: [number, number, number][][] = [
+  [
+    [-0.45, -0.66, 2],
+    [-0.45, -0.12, 1],
+    [-0.28, 0.06, 1],
+    [-0.2, 0.1, 1],
+  ],
+  [
+    [0.06, -0.72, 2],
+    [0.04, -0.1, 1],
+    [-0.04, -0.03, 1],
+  ],
+  [
+    [0.36, -0.42, 2],
+    [0.36, -0.14, 1],
+    [0.16, 0.04, 1],
+    [0.1, 0.08, 1],
+  ],
+  [
+    [-0.72, -0.1, 1],
+    [-0.44, 0.12, 1],
+    [-0.27, 0.15, 1],
+  ],
+];
+const CHANNELS_OUT: [number, number, number][][] = [
+  [
+    [-0.08, 0.36, 1],
+    [-0.08, 0.62, 0],
+    [-0.3, 0.86, 0],
+    [-0.42, 1.7, -1],
+  ],
+  [
+    [-0.84, 0.12, 1],
+    [-1.15, 0.42, 0],
+    [-1.6, 0.6, -1],
+  ],
+  [
+    [0.62, 0.05, 1],
+    [0.66, 0.5, 0],
+    [0.8, 0.6, 0],
+  ],
+];
+
+/* ---------------- the island ---------------- */
+
+function Terrace({ poly, y0, y1, seed }: { poly: Pt[]; y0: number; y1: number; seed: number }) {
+  const geo = useDisposable(() => {
+    const j = jag(poly, seed).map(fw);
+    const body = prismGeometry(j, y0, y1 - 0.028);
+    // the turf: a lip a touch wider than the rock
+    const cx = j.reduce((s, p) => s + p[0], 0) / j.length;
+    const cz = j.reduce((s, p) => s + p[1], 0) / j.length;
+    const lip = j.map(([x, z]) => {
+      const l = Math.hypot(x - cx, z - cz) || 1;
+      return [x + ((x - cx) / l) * 0.014, z + ((z - cz) / l) * 0.014] as Pt;
+    });
+    const turf = prismGeometry(lip, y1 - 0.03, y1);
+    return { body, turf, dispose: () => (body.dispose(), turf.dispose()) };
+  }, [poly, y0, y1, seed]);
   return (
     <group>
-      <mesh geometry={tube} castShadow>
-        <meshStandardMaterial color={COPPER} metalness={0.55} roughness={0.35} />
+      <mesh geometry={geo.body} castShadow receiveShadow>
+        <meshStandardMaterial color={seed % 2 ? ROCK : ROCK_DK} roughness={0.95} flatShading />
       </mesh>
-      <mesh geometry={second} castShadow>
-        <meshStandardMaterial color="#B08D57" metalness={0.55} roughness={0.35} />
+      <mesh geometry={geo.turf} castShadow receiveShadow>
+        <meshStandardMaterial color={seed % 2 ? TURF : TURF_DK} roughness={0.92} flatShading />
       </mesh>
-      {Array.from({ length: n }, (_, i) => (
-        <mesh key={i} ref={(m) => void (blocks.current[i] = m)}>
-          <boxGeometry args={[0.07, 0.07, 0.07]} />
-          <meshStandardMaterial color="#FFB347" emissive="#FFB347" emissiveIntensity={2} toneMapped={false} />
+    </group>
+  );
+}
+
+function IslandBody() {
+  const isle = useMemo(() => jag(ISLE, 9, 0.03).map(fw), []);
+  const turf = useDisposable(() => prismGeometry(isle, -0.07, 0), [isle]);
+  return (
+    <group>
+      <mesh geometry={turf} castShadow receiveShadow>
+        <meshStandardMaterial color={TURF} roughness={0.92} flatShading />
+      </mesh>
+      <group position={[0, -0.07, 0]}>
+        <RockUnderside outline={isle} depth={1.05} seed={3.7} colors={['#7A5136', '#664330', '#73706C', '#5E5C5A']} hangers={4} />
+      </group>
+      <Terrace poly={MID_POLY} y0={-0.02} y1={MID} seed={1} />
+      <Terrace poly={UP_POLY} y0={MID - 0.03} y1={UP} seed={2} />
+      {/* steps cut into the rock, from the lower turf up to the middle terrace */}
+      {[0, 1, 2, 3, 4].map((k) => {
+        const [x, z] = fw([-0.98, 0.6 - k * 0.055]);
+        return <Box key={k} size={[0.13, 0.05 * (k + 1), 0.06]} pos={[x, (0.05 * (k + 1)) / 2, z]} rot={[0, Math.PI / 4, 0]} color={k % 2 ? '#8B8D93' : '#95979C'} />;
+      })}
+    </group>
+  );
+}
+
+/* ---------------- copper towers ---------------- */
+
+/** a glowing seam up a face: up, a jog across, up again (u across the face from its centre, v up from the foot) */
+function seamItems(h: number, u0: number, u1: number, jog: number) {
+  return [
+    { u: u0, v0: 0, v1: jog },
+    { u: (u0 + u1) / 2, v0: jog, v1: jog, across: Math.abs(u1 - u0) },
+    { u: u1, v0: jog, v1: h - 0.05 },
+  ];
+}
+
+function Tower({ at, y, w, h, seed }: { at: Pt; y: number; w: number; h: number; seed: number }) {
+  const [x, z] = fw(at);
+  const seams = useMemo(() => {
+    const out: { pos: Vec3; size: Vec3 }[] = [];
+    // on the two faces toward the view (+x and +z)
+    for (const face of ['x', 'z'] as const) {
+      const n = 1 + Math.floor(hash(seed * 3 + (face === 'x' ? 1 : 2)) * 2);
+      for (let s = 0; s < n; s++) {
+        const u0 = (-0.3 + s * 0.42 + hash(seed + s) * 0.1) * w;
+        const u1 = u0 + (hash(seed * 7 + s) > 0.5 ? 1 : -1) * 0.12 * w;
+        const jog = h * (0.3 + hash(seed * 5 + s) * 0.35);
+        for (const sg of seamItems(h, u0, u1, jog)) {
+          const len = sg.across ? sg.across + 0.008 : sg.v1 - sg.v0;
+          const cy = sg.across ? sg.v0 : (sg.v0 + sg.v1) / 2;
+          const off = w / 2 + 0.002;
+          if (face === 'x') out.push({ pos: [off, cy, -sg.u], size: [0.006, sg.across ? 0.008 : len, sg.across ? len : 0.008] });
+          else out.push({ pos: [sg.u, cy, off], size: [sg.across ? len : 0.008, sg.across ? 0.008 : len, 0.006] });
+        }
+      }
+    }
+    return out;
+  }, [w, h, seed]);
+  return (
+    <group position={[x, y, z]}>
+      <Box size={[w, h, w]} pos={[0, h / 2, 0]} color={seed % 2 ? COPPER : COPPER_DK} rough={0.45} metal={0.35} />
+      {/* the dark cap, with a rim and a recessed top */}
+      <Box size={[w + 0.02, 0.04, w + 0.02]} pos={[0, h + 0.02, 0]} color={CAP} rough={0.6} />
+      <Box size={[w - 0.03, 0.01, w - 0.03]} pos={[0, h + 0.042, 0]} color="#2C272A" rough={0.6} />
+      <Box size={[w + 0.03, 0.02, w + 0.03]} pos={[0, 0.01, 0]} color={CAP} rough={0.6} />
+      {seams.map((s, i) => (
+        <mesh key={i} position={s.pos}>
+          <boxGeometry args={s.size} />
+          <meshStandardMaterial color={AMBER} emissive={AMBER} emissiveIntensity={1.5} toneMapped={false} />
         </mesh>
       ))}
     </group>
   );
 }
 
-function IntakeHouse() {
-  const w = 0.9;
-  const d = 0.62;
-  const h = 0.5;
+/* ---------------- the database ---------------- */
+
+function Database() {
+  const bands = useRef<(MeshStandardMaterial | null)[]>([]);
+  const top = useRef<MeshStandardMaterial>(null);
+  useFrame(({ clock }) => {
+    // a flush: the glow runs down the seams, top to bottom, every few seconds
+    const t = clock.elapsedTime % 4;
+    bands.current.forEach((m, i) => {
+      if (!m) return;
+      const d = t - 0.4 - i * 0.35;
+      m.emissiveIntensity = 1.1 + 2.4 * Math.exp(-(d * d) / 0.03);
+    });
+    if (top.current) top.current.emissiveIntensity = 1.0 + 2.0 * Math.exp(-((t - 0.15) ** 2) / 0.03);
+  });
+  const [x, z] = fw(DB);
+  const drum = 0.15;
+  const gap = 0.022;
   return (
-    <group position={[-0.4, 0, -0.4]} rotation={[0, FRONT, 0]}>
-      <Box size={[w, h, d]} pos={[0, h / 2, 0]} color="#9A503E" />
-      {/* brick courses */}
-      <BoxInstances items={Array.from({ length: 9 }, (_, i) => ({ pos: [0, 0.05 + i * 0.05, 0] as Vec3, size: [w + 0.006, 0.006, d + 0.006] as Vec3 }))} color="#7E3F31" shadow={false} />
-      {[
-        [-w / 2, d / 2],
-        [w / 2, d / 2],
-        [-w / 2, -d / 2],
-        [w / 2, -d / 2],
-      ].map(([x, z], i) => (
-        <Box key={i} size={[0.05, h, 0.05]} pos={[x, h / 2, z]} color={STEEL} metal={0.3} />
-      ))}
-      <Box size={[w + 0.06, 0.045, d + 0.06]} pos={[0, h, 0]} color={STEEL} />
-      <FramedWindow w={0.14} h={0.17} pos={[-0.25, 0.27, d / 2]} frame="#D8DCE1" />
-      <FramedWindow w={0.16} h={0.28} pos={[0.05, 0.14, d / 2]} door frame={STEEL} />
-      <FramedWindow w={0.14} h={0.17} pos={[0.3, 0.27, d / 2]} frame="#D8DCE1" />
-      <FramedWindow w={0.14} h={0.17} pos={[w / 2, 0.27, 0]} rot={[0, Math.PI / 2, 0]} frame="#D8DCE1" />
-      <group position={[0, h + 0.02, 0]}>
-        <GableRoof w={w} d={d} rise={0.24} color="#3A414C" rib="#2C323B" trim={STEEL} gableColor="#9A503E" />
-      </group>
-      <Sign text="SMALLDB" bg={STEEL} fg="#FFB347" w={0.4} h={0.085} pos={[0, h + 0.1, d / 2 + 0.03]} glow={0.7} />
+    <group position={[x, MID, z]}>
+      {/* a plinth of dark stone */}
+      <Cyl r={DB_R + 0.05} rb={DB_R + 0.07} h={0.04} pos={[0, 0.02, 0]} color="#4A4649" seg={16} rough={0.8} />
+      {[0, 1, 2].map((i) => {
+        const y = 0.04 + i * (drum + gap);
+        return (
+          <group key={i}>
+            <Cyl r={DB_R} h={drum} pos={[0, y + drum / 2, 0]} color={i % 2 ? COPPER_DK : COPPER} seg={20} rough={0.4} metal={0.4} />
+            {/* the rounded lip of each drum */}
+            <Cyl r={DB_R + 0.008} rb={DB_R} h={0.016} pos={[0, y + drum - 0.008, 0]} color={COPPER} seg={20} rough={0.4} metal={0.4} />
+            {i < 2 && (
+              <mesh position={[0, y + drum + gap / 2, 0]}>
+                <cylinderGeometry args={[DB_R - 0.006, DB_R - 0.006, gap, 20]} />
+                <meshStandardMaterial ref={(m) => void (bands.current[1 - i] = m)} color={AMBER} emissive={AMBER} emissiveIntensity={1.6} toneMapped={false} />
+              </mesh>
+            )}
+          </group>
+        );
+      })}
+      {/* the top: the icon's ellipse, a glowing ring inside a dark lid */}
+      <Cyl r={DB_R - 0.01} h={0.012} pos={[0, 0.04 + 3 * drum + 2 * gap + 0.006, 0]} color={CAP} seg={20} />
+      <mesh position={[0, 0.04 + 3 * drum + 2 * gap + 0.0125, 0]} rotation-x={-Math.PI / 2}>
+        <ringGeometry args={[DB_R * 0.55, DB_R * 0.68, 28]} />
+        <meshStandardMaterial ref={top} color={AMBER} emissive={AMBER} emissiveIntensity={1.4} toneMapped={false} />
+      </mesh>
+      {/* the bottom band, glowing into the plinth */}
+      <mesh position={[0, 0.04, 0]}>
+        <cylinderGeometry args={[DB_R + 0.003, DB_R + 0.003, 0.006, 20]} />
+        <meshStandardMaterial ref={(m) => void (bands.current[2] = m)} color={AMBER} emissive={AMBER} emissiveIntensity={1.6} toneMapped={false} />
+      </mesh>
     </group>
   );
 }
 
-function Silo({ pos, h }: { pos: Vec3; h: number }) {
+/* ---------------- the channels and the data in them ---------------- */
+
+function Channels() {
+  const pulse = useMemo(() => createPulseTexture().clone(), []);
+  const geos = useDisposable(() => {
+    const ins = CHANNELS_IN.map((c) => flowRibbonGeometry(route(c), 0.04, 0.3));
+    const outs = CHANNELS_OUT.map((c, i) => flowRibbonGeometry(route(c), i === 0 ? 0.09 : 0.06, 0.3, c[c.length - 1][2] < 0 ? 0.8 : 0));
+    const list = [...ins, ...outs];
+    // the dark-copper beds they run in, a touch wider, on the turf only
+    const beds = [...CHANNELS_IN.map((c) => flowRibbonGeometry(route(c, 0.003), 0.062, 0.3)), ...CHANNELS_OUT.map((c, i) => flowRibbonGeometry(route(c, 0.003).filter((p) => p[1] > -0.01), i === 0 ? 0.115 : 0.084, 0.3))];
+    return { list, beds, dispose: () => [...list, ...beds].forEach((g) => g.dispose()) };
+  }, []);
+  useFrame((_, dt) => {
+    pulse.offset.x -= dt * 0.9;
+  });
   return (
-    <group position={pos}>
-      <Cyl r={0.15} h={h} pos={[0, h / 2 + 0.05, 0]} color="#AEB5BD" metal={0.5} rough={0.35} seg={12} />
-      <mesh position={[0, h + 0.1, 0]} castShadow>
-        <coneGeometry args={[0.15, 0.1, 12]} />
-        <meshStandardMaterial color="#959DA6" metalness={0.5} roughness={0.35} flatShading />
+    <group>
+      {geos.beds.map((g, i) => (
+        <mesh key={`b${i}`} geometry={g} receiveShadow>
+          <meshStandardMaterial color="#4A3226" roughness={0.6} metalness={0.3} side={2} />
+        </mesh>
+      ))}
+      {geos.list.map((g, i) => (
+        <mesh key={i} geometry={g} renderOrder={2}>
+          <meshStandardMaterial color="#3A1E08" vertexColors emissive={AMBER} emissiveMap={pulse} emissiveIntensity={3} transparent depthWrite={false} toneMapped={false} side={2} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/** glowing blocks riding the channels: into the database from the towers, and out of it over the falls */
+function Packets() {
+  const paths = useMemo(() => {
+    const build = (pts: Vec3[]) => {
+      const len = [0];
+      for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]));
+      return { pts, len, total: len[len.length - 1] };
+    };
+    return [...CHANNELS_IN.map((c) => build(route(c, 0.02))), build(route(CHANNELS_OUT[0], 0.02)), build(route(CHANNELS_OUT[1], 0.02))];
+  }, []);
+  const cubes = useRef<(Mesh | null)[]>([]);
+  const per = 2;
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    cubes.current.forEach((m, i) => {
+      if (!m) return;
+      const p = paths[Math.floor(i / per)];
+      const speed = 0.14;
+      const d = ((t * speed + (i % per) / per + Math.floor(i / per) * 0.37) % 1) * p.total;
+      let k = 1;
+      while (k < p.len.length - 1 && p.len[k] < d) k++;
+      const f = (d - p.len[k - 1]) / (p.len[k] - p.len[k - 1] || 1);
+      const a = p.pts[k - 1];
+      const b = p.pts[k];
+      m.position.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f);
+      // they grow out of the tower's foot, and shrink away down the falls
+      const grow = Math.min(1, d / 0.08);
+      const shrink = Math.min(1, (p.total - d) / 0.5);
+      m.scale.setScalar(Math.max(0.001, Math.min(grow, shrink)));
+      m.rotation.y = t * 0.8 + i;
+    });
+  });
+  return (
+    <group>
+      {Array.from({ length: paths.length * per }, (_, i) => (
+        <mesh key={i} ref={(m) => void (cubes.current[i] = m)}>
+          <boxGeometry args={[0.026, 0.026, 0.026]} />
+          <meshStandardMaterial color="#FFD08A" emissive={AMBER} emissiveIntensity={2.6} toneMapped={false} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/* ---------------- the cabin, the islet ---------------- */
+
+function Cabin() {
+  const [x, z] = fw([0.98, 0.42]);
+  const w = 0.72;
+  const d = 0.5;
+  const h = 0.38;
+  const TIMBER = '#6B4430';
+  return (
+    <group position={[x, 0, z]} scale={0.56}>
+      <Deck w={1.0} d={0.34} h={0.06} rails={['s', 'e']} gapAt={{ side: 's', from: -0.12, to: 0.12 }} />
+      <group position={[0, 0.06, -0.38]}>
+        <Box size={[w, h, d]} pos={[0, h / 2, 0]} color="#E9DCC0" />
+        {[
+          [-w / 2, -d / 2],
+          [w / 2, -d / 2],
+          [-w / 2, d / 2],
+          [w / 2, d / 2],
+          [0, d / 2],
+        ].map(([px, pz], i) => (
+          <Box key={i} size={[0.05, h, 0.05]} pos={[px, h / 2, pz]} color={TIMBER} />
+        ))}
+        <Box size={[w + 0.03, 0.035, d + 0.03]} pos={[0, h - 0.017, 0]} color={TIMBER} />
+        <Box size={[w + 0.03, 0.03, d + 0.03]} pos={[0, 0.015, 0]} color={TIMBER} />
+        {/* half-timbered braces, and big lit windows */}
+        {[-1, 1].map((s) => (
+          <Box key={s} size={[0.03, 0.3, 0.03]} pos={[s * 0.27, h / 2, d / 2 + 0.01]} rot={[0, 0, s * 0.5]} color={TIMBER} />
+        ))}
+        <FramedWindow w={0.2} h={0.2} pos={[-0.17, 0.2, d / 2]} frame={TIMBER} glow={1.6} />
+        <FramedWindow w={0.13} h={0.28} pos={[0.17, 0.15, d / 2]} door frame={TIMBER} glow={1.4} />
+        <FramedWindow w={0.24} h={0.2} pos={[w / 2, 0.2, 0]} rot={[0, Math.PI / 2, 0]} frame={TIMBER} glow={1.6} />
+        <group position={[0, h, 0]}>
+          <GableRoof w={w} d={d} rise={0.3} color="#3C4651" rib="#2F3842" trim={TIMBER} gableColor="#E9DCC0" eave={0.14} overhang={0.12} thick={0.07} ribs={5} />
+        </group>
+        {/* a lit window in the gable */}
+        <mesh position={[w / 2 + 0.002, h + 0.11, 0]} rotation-y={Math.PI / 2}>
+          <circleGeometry args={[0.07, 3]} />
+          <meshStandardMaterial color={AMBER} emissive={AMBER} emissiveIntensity={1.5} />
+        </mesh>
+      </group>
+      {/* a bench and barrels on the deck */}
+      <Box size={[0.26, 0.025, 0.07]} pos={[-0.28, 0.12, 0.02]} color="#8A5A3B" />
+      {[-0.39, -0.17].map((bx) => (
+        <Box key={bx} size={[0.02, 0.05, 0.06]} pos={[bx, 0.09, 0.02]} color="#4A3426" />
+      ))}
+      {[0.32, 0.4].map((bx, i) => (
+        <Cyl key={bx} r={0.04} h={0.09} pos={[bx, 0.105, -0.06 + i * 0.06]} color="#7A4E32" seg={8} />
+      ))}
+    </group>
+  );
+}
+
+const ISLET_AT: Pt = [1.98, 0.72];
+const ISLET: Pt[] = Array.from({ length: 9 }, (_, i) => {
+  const a = (i / 9) * Math.PI * 2;
+  const r = 0.33 + 0.05 * radialJitter(a, 7.7);
+  return [ISLET_AT[0] + Math.sin(a) * r, ISLET_AT[1] + Math.cos(a) * r];
+});
+
+function Islet() {
+  const out = useMemo(() => ISLET.map(fw), []);
+  const turf = useDisposable(() => prismGeometry(out, -0.06, 0), [out]);
+  const lamp = useRef<MeshStandardMaterial>(null);
+  useFrame(({ clock }) => {
+    if (lamp.current) lamp.current.emissiveIntensity = 2.2 + Math.sin(clock.elapsedTime * 7) * 0.15 + Math.sin(clock.elapsedTime * 13) * 0.1;
+  });
+  const glow = createGlowTexture();
+  const [cx, cz] = fw(ISLET_AT);
+  const [lx, lz] = fw([ISLET_AT[0] - 0.02, ISLET_AT[1] - 0.05]);
+  return (
+    <group>
+      <mesh geometry={turf} castShadow receiveShadow>
+        <meshStandardMaterial color={TURF} roughness={0.92} flatShading />
       </mesh>
-      {[0.25, 0.5, 0.75].filter((y) => y < h).map((y) => (
-        <Cyl key={y} r={0.155} h={0.015} pos={[0, y, 0]} color="#7D858F" seg={12} />
+      <group position={[0, -0.06, 0]}>
+        <RockUnderside outline={out.map(([x, z]) => [x - cx, z - cz] as Pt).map(([x, z]) => [x + cx, z + cz] as Pt)} depth={0.55} seed={8.1} colors={['#7A5136', '#664330', '#73706C', '#5E5C5A']} hangers={1} />
+      </group>
+      {/* the lantern tower: four splayed legs, a platform, a glowing lantern under a little roof */}
+      <group position={[lx, 0, lz]}>
+        {[
+          [-1, -1],
+          [1, -1],
+          [-1, 1],
+          [1, 1],
+        ].map(([sx, sz], i) => (
+          <Box key={i} size={[0.018, 0.34, 0.018]} pos={[sx * 0.05, 0.17, sz * 0.05]} rot={[sz * 0.12, 0, -sx * 0.12]} color="#5A3E2B" />
+        ))}
+        <Box size={[0.12, 0.016, 0.12]} pos={[0, 0.34, 0]} color="#6B4430" />
+        <Box size={[0.08, 0.008, 0.08]} pos={[0, 0.2, 0]} color="#6B4430" />
+        <mesh position={[0, 0.385, 0]}>
+          <boxGeometry args={[0.06, 0.07, 0.06]} />
+          <meshStandardMaterial ref={lamp} color="#FFD08A" emissive={AMBER} emissiveIntensity={2.2} toneMapped={false} />
+        </mesh>
+        <mesh position={[0, 0.44, 0]} rotation-y={Math.PI / 4} castShadow>
+          <coneGeometry args={[0.065, 0.05, 4]} />
+          <meshStandardMaterial color={CAP} flatShading />
+        </mesh>
+        <mesh position={[0, 0.385, 0]} renderOrder={4}>
+          <planeGeometry args={[0.5, 0.5]} />
+          <meshBasicMaterial map={glow} color={AMBER} transparent opacity={0.35} blending={2} depthWrite={false} toneMapped={false} />
+        </mesh>
+        <Boulder pos={[0.08, 0.02, 0.06]} r={0.06} seed={21} color="#8F959C" />
+      </group>
+      <TieredPine pos={[cx + 0.12, 0, cz - 0.14]} s={0.5} seed={61} />
+      <TieredPine pos={[cx - 0.16, 0, cz - 0.08]} s={0.42} seed={62} />
+    </group>
+  );
+}
+
+/** a sagging rope bridge from the island to the islet */
+function Bridge() {
+  const a = fw([1.3, 0.52]);
+  const b = fw([1.7, 0.66]);
+  const n = 12;
+  const planks = useMemo(
+    () =>
+      Array.from({ length: n }, (_, i) => {
+        const t = (i + 0.5) / n;
+        return { x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, y: -0.004 - Math.sin(t * Math.PI) * 0.06 };
+      }),
+    [a, b],
+  );
+  const yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
+  const side: Pt = [Math.cos(yaw) * 0.045, -Math.sin(yaw) * 0.045];
+  return (
+    <group>
+      {planks.map((p, i) => (
+        <Box key={i} size={[0.085, 0.01, 0.024]} pos={[p.x, p.y, p.z]} rot={[0, yaw, 0]} color={i % 3 ? '#8A5A3B' : '#7A4E32'} />
       ))}
-      {[0, 1, 2, 3].map((k) => (
-        <Box key={k} size={[0.025, 0.06, 0.025]} pos={[Math.cos((k * Math.PI) / 2) * 0.12, 0.03, Math.sin((k * Math.PI) / 2) * 0.12]} color={STEEL} />
-      ))}
+      {[-1, 1].map((s) =>
+        planks.slice(0, -1).map((p, i) => {
+          const q = planks[i + 1];
+          const len = Math.hypot(q.x - p.x, q.z - p.z, q.y - p.y);
+          return <Box key={`${s}${i}`} size={[0.004, 0.004, len]} pos={[(p.x + q.x) / 2 + side[0] * s, (p.y + q.y) / 2 + 0.06, (p.z + q.z) / 2 + side[1] * s]} rot={[-(q.y - p.y) / len, yaw, 0]} color="#C9B38A" shadow={false} />;
+        }),
+      )}
+      {[a, b].map(([x, z], k) =>
+        [-1, 1].map((s) => <Cyl key={`${k}${s}`} r={0.008} h={0.1} pos={[x + side[0] * s, 0.04, z + side[1] * s]} color="#5A3E2B" seg={6} />),
+      )}
+    </group>
+  );
+}
+
+function Plants() {
+  const pines: [number, number, number, number][] = [
+    // [frame x, z, level, size]
+    [-1.15, -0.15, 0, 0.7],
+    [-1.05, -0.75, 0, 0.62],
+    [-0.75, 0.72, 0, 0.55],
+    [-1.18, 0.35, 0, 0.5],
+    [0.95, -0.85, 0, 0.6],
+    [1.12, -0.25, 0, 0.66],
+    [0.55, 0.85, 0, 0.5],
+    [0.22, 1.05, 0, 0.42],
+    [-0.9, -0.62, 1, 0.5],
+    [0.72, -0.62, 1, 0.48],
+    [-0.62, -0.85, 2, 0.42],
+    [0.5, -0.92, 2, 0.4],
+  ];
+  const bushes: [number, number, number][] = [
+    [-0.55, 0.92, 0],
+    [0.1, 0.72, 0],
+    [0.45, 0.62, 0],
+    [-0.62, 0.3, 1],
+    [0.35, 0.3, 1],
+    [-0.2, -0.3, 2],
+    [0.4, -0.3, 2],
+    [-1.1, 0.0, 0],
+  ];
+  return (
+    <group>
+      {pines.map(([x, z, lv, s], i) => {
+        const [wx, wz] = fw([x, z]);
+        return <TieredPine key={i} pos={[wx, LEVEL[lv], wz]} s={s} seed={i * 5 + 2} />;
+      })}
+      {bushes.map(([x, z, lv], i) => {
+        const [wx, wz] = fw([x, z]);
+        return (
+          <group key={i} position={[wx, LEVEL[lv], wz]}>
+            {[0, 1, 2].map((k) => (
+              <mesh key={k} position={[(hash(i * 3 + k) - 0.5) * 0.07, 0.025, (hash(i * 5 + k) - 0.5) * 0.07]} castShadow>
+                <icosahedronGeometry args={[0.035 + hash(i + k) * 0.015, 0]} />
+                <meshStandardMaterial color={k % 2 ? '#5F7F3A' : '#6E8F43'} roughness={0.9} flatShading />
+              </mesh>
+            ))}
+          </group>
+        );
+      })}
+      {[
+        [-0.7, 0.98, 0.09],
+        [0.85, 0.82, 0.07],
+        [-1.05, 0.62, 0.08],
+        [0.92, -0.2, 0.07],
+      ].map(([x, z, r], i) => {
+        const [wx, wz] = fw([x, z]);
+        return <Boulder key={i} pos={[wx, 0.02, wz]} r={r} seed={i + 30} color="#8F959C" />;
+      })}
     </group>
   );
 }
@@ -178,21 +614,19 @@ function Silo({ pos, h }: { pos: Vec3; h: number }) {
 export function SmallDbIsland() {
   return (
     <group>
-      <VaultBase />
-      <Shelves />
-      <IntakeHouse />
-      <Silo pos={[1.15, 0, -0.3]} h={0.85} />
-      <Silo pos={[0.95, 0, -0.8]} h={0.7} />
-      <Silo pos={[1.4, 0, 0.2]} h={0.6} />
-      <WalPipe />
-      <group rotation={[0, FRONT, 0]} position={[0, 0, 0]}>
-        <group position={[-0.35, 0, 1.2]}>
-          <Deck w={0.7} d={0.5} h={0.08} rails={['s', 'w']} />
-        </group>
-      </group>
-      <TieredPine pos={[0.6, 0, -1.4]} s={1.15} seed={21} />
-      <TieredPine pos={[1.15, 0, -1.2]} s={0.95} seed={22} />
-      <PostLantern pos={[Math.sin(FRONT - 0.5) * 1.7, 0, Math.cos(FRONT - 0.5) * 1.7]} />
+      <IslandBody />
+      <Tower at={[-0.45, -0.78]} y={UP} w={0.22} h={0.58} seed={1} />
+      <Tower at={[0.06, -0.86]} y={UP} w={0.24} h={0.74} seed={2} />
+      <Tower at={[0.36, -0.52]} y={UP} w={0.2} h={0.52} seed={3} />
+      <Tower at={[-0.78, -0.2]} y={MID} w={0.18} h={0.4} seed={4} />
+      <Tower at={[0.62, -0.12]} y={MID} w={0.18} h={0.34} seed={5} />
+      <Database />
+      <Channels />
+      <Packets />
+      <Cabin />
+      <Bridge />
+      <Islet />
+      <Plants />
     </group>
   );
 }

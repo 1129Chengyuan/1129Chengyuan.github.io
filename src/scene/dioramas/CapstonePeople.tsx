@@ -5,13 +5,17 @@ import { Box, type Pt } from '../islandHelpers';
 import { hash } from '../textures';
 
 /*
- * The people on Capstone's plaza. Some stand about in groups, talking (the
- * speaker gestures, the others nod), some sit on the bed curbs, some look at
- * their phones and glance up. Others wander the plaza's walks: they pause to
- * look round, stop by a group for a moment, walk in through the lobby doors
- * (the tower hides them inside) and later walk back out, and one walks a dog.
- * Nobody ever pops in or out of sight. Everyone is drawn a little larger than life so they
- * read in a small tile.
+ * The people round 7 World Trade Center (CapstoneIsland). Some stand about in
+ * groups, talking (the speaker gestures, the others nod): two in the lobby
+ * by Holzer's wall, some on the plaza across Vesey, some in the park; two sit
+ * on the fountain's rim; some look at their phones and glance up. Others walk
+ * the sidewalks: along Greenwich, round the corner onto Vesey, over the
+ * raised crossing to the plaza; they pause to look round, stop by a group for
+ * a moment, walk in through the lobby doors (the tower hides them inside) and
+ * later walk back out. Others stroll the park's walks, and one walks a dog
+ * there. Nobody ever pops in or out of sight. Everyone is drawn a little
+ * larger than life so they read in a small tile. The coordinates follow
+ * CapstoneIsland's plan.
  */
 
 export const PERSON_S = 1.3;
@@ -93,30 +97,19 @@ export function stride(r: Rig, phase: number, amount: number) {
 
 /* [x, z, facing, pose, group] (facing 0 = +z, towards the front); people sharing a group take turns to talk */
 const STANDERS: [number, number, number, Pose, number][] = [
-  // in front of the doors
-  [-0.06, 0.4, 0.4, 'stand', 1],
-  [0.06, 0.48, -2.4, 'stand', 1],
-  [0.05, 0.24, 0.2, 'phone', 0],
-  [-0.55, 0.21, 0.0, 'phone', 0],
-  // a pair between the left beds
-  [-0.86, 0.9, 1.0, 'stand', 2],
-  [-0.72, 0.96, -2.0, 'stand', 2],
-  // the main walk
-  [-0.15, 1.27, -0.6, 'stand', 3],
-  [-0.03, 1.2, -2.6, 'stand', 3],
-  [0.1, 1.1, 2.7, 'phone', 0],
-  // sitting on bed curbs
-  [-0.25, 0.95, 1.57, 'sit', 4],
-  [-0.25, 1.12, 1.57, 'sit', 4],
-  [0.32, 0.83, 3.14, 'sit', 5],
-  [0.5, 0.83, 3.14, 'phone', 0],
-  [-0.92, 0.55, 1.57, 'sit', 0],
-  // leaning by the tower's right face
-  [0.19, -0.62, 1.57, 'phone', 0],
-  // a group at the left edge
-  [-1.5, -0.46, 1.2, 'stand', 6],
-  [-1.47, -0.31, 2.2, 'stand', 6],
-  [-1.5, 0.0, 1.4, 'phone', 0],
+  // in the lobby, in front of the LED wall
+  [-0.165, -0.4, 0, 'stand', 1],
+  [-0.165, -0.29, Math.PI, 'stand', 1],
+  // on the plaza across Vesey
+  [-1.0, 1.52, -0.88, 'stand', 3],
+  [-1.12, 1.62, 2.27, 'stand', 3],
+  [-0.2, 1.75, 3.0, 'phone', 0],
+  // in the park: a pair by the fountain, someone under the pears, two sitting on the fountain's rim
+  [1.04, -0.36, 1.99, 'stand', 2],
+  [1.13, -0.4, -1.15, 'stand', 2],
+  [1.55, -0.12, -0.8, 'phone', 0],
+  [1.17 + 0.155 * Math.sin(0.1), -0.1 + 0.155 * Math.cos(0.1), 0.1, 'sit', 5],
+  [1.17 + 0.155 * Math.sin(0.5), -0.1 + 0.155 * Math.cos(0.5), 0.5, 'sit', 5],
 ];
 
 function Standers() {
@@ -180,45 +173,58 @@ function Standers() {
 
 /* ---------------- people walking about ---------------- */
 
-/* the plaza's walks, as a graph that keeps clear of the beds, trees and lamps */
+/*
+ * The walks, as two graphs that keep clear of lamps, trees and bollards: the
+ * sidewalks round the tower (with the lobby) and the plaza over Vesey, and,
+ * across Greenwich Street (nobody crosses through the traffic), the park.
+ */
 const NODES: Pt[] = [
-  [-0.32, 0.18], // 0 the doors
-  [-0.3, 0.42], // 1 in front of the doors
-  [-0.02, 0.76], // 2 the main walk
-  [-0.04, 1.38], // 3 the front edge, centre
-  [-0.85, 1.38], // 4 the front edge, left
-  [-1.3, 1.38], // 5 the front-left corner
-  [-0.72, 0.31], // 6 before the tower's left half
-  [-0.79, 0.74], // 7 by the pair between the left beds
-  [-1.3, 0.1], // 8 the left strip
-  [-1.3, -0.95], // 9 the left strip, back
-  [0.25, 0.7], // 10 the gap in the right beds
-  [0.3, -0.1], // 11 the right strip
-  [0.3, -1.05], // 12 the right strip, back
-  [0.6, 1.38], // 13 the front edge, right
-  [0.86, 0.6], // 14 the curb, by the cab stop
-  [-0.32, -0.16], // 15 inside the lobby: walking here takes them through the doors, and the tower hides them
+  [-0.13, -0.05], // 0 the lobby doors
+  [-0.02, -0.05], // 1 the sidewalk outside them
+  [-0.02, -0.5], // 2 Greenwich sidewalk, north
+  [-0.02, -0.84], // 3 by Barclay
+  [-0.02, 0.4], // 4 Greenwich sidewalk, south
+  [-0.02, 0.58], // 5 the corner of Vesey
+  [-0.02, 1.2], // 6 over the raised crossing
+  [-0.5, 0.34], // 7 Vesey sidewalk
+  [-0.95, 0.183], // 8 Vesey sidewalk, west
+  [-0.5, 1.35], // 9 the plaza across Vesey
+  [-1.1, 1.2], // 10 the plaza, west
+  [-0.55, 1.65], // 11 the plaza, front
+  [0.0, 1.6], // 12 the plaza, by Greenwich
+  [-0.34, -0.05], // 13 past the lobby's back wall: walking here takes them in, and the tower hides them
+  // the park
+  [0.94, -0.55], // 14 its Barclay end
+  [0.96, -0.1], // 15 beside the fountain
+  [0.97, 0.3], // 16 under the pears
+  [0.93, 0.7], // 17 towards its tip
+  [1.36, -0.42], // 18 along Barclay
+  [1.5, -0.25], // 19 under the West Broadway pears
 ];
 const EDGES: [number, number][] = [
   [0, 1],
   [1, 2],
-  [1, 6],
-  [6, 7],
-  [6, 8],
-  [8, 9],
   [2, 3],
-  [2, 10],
-  [10, 11],
-  [11, 12],
-  [10, 14],
-  [0, 15],
-  [3, 4],
+  [1, 4],
   [4, 5],
-  [3, 13],
+  [5, 6],
+  [5, 7],
+  [7, 8],
+  [6, 9],
+  [6, 12],
+  [9, 10],
+  [9, 11],
+  [11, 12],
+  [0, 13],
+  [14, 15],
+  [15, 16],
+  [16, 17],
+  [14, 18],
+  [18, 19],
 ];
 const LINKS = NODES.map((_, i) => EDGES.flatMap(([a, b]) => (a === i ? [b] : b === i ? [a] : [])));
 const DOOR_NODE = 0;
-const LOBBY_NODE = 15;
+const LOBBY_NODE = 13;
 const DOOR_AT = NODES[DOOR_NODE];
 
 /** a small deterministic random stream per walker */
@@ -245,17 +251,18 @@ interface Walker {
   rand: () => number;
 }
 
-/* the walkers' starting edges; the last one walks a dog */
+/* the walkers' starting edges; the last one walks a dog, in the park */
 const STARTS: [number, number, number][] = [
-  [2, 3, 0.3],
-  [6, 8, 0.6],
-  [10, 11, 0.2],
-  [3, 4, 0.5],
-  [1, 2, 0.8],
-  [8, 9, 0.4],
-  [11, 12, 0.7],
-  [3, 13, 0.3],
-  [4, 5, 0.6],
+  [1, 2, 0.3],
+  [2, 3, 0.5],
+  [4, 5, 0.4],
+  [5, 7, 0.6],
+  [7, 8, 0.3],
+  [6, 9, 0.5],
+  [9, 10, 0.4],
+  [11, 12, 0.6],
+  [14, 18, 0.4],
+  [15, 16, 0.5],
 ];
 const DOG_WALKER = STARTS.length - 1;
 
@@ -328,7 +335,7 @@ function Walkers({ door }: { door: MutableRefObject<number> }) {
       const fx = NODES[w.from][0] + (NODES[w.to][0] - NODES[w.from][0]) * w.k;
       const fz = NODES[w.from][1] + (NODES[w.to][1] - NODES[w.from][1]) * w.k;
       // the doors open for anyone walking up to them, from either side
-      if (w.inside <= 0 && Math.hypot(fx - DOOR_AT[0], fz - DOOR_AT[1]) < 0.28) wantDoor = 1;
+      if (w.inside <= 0 && Math.hypot(fx - DOOR_AT[0], fz - DOOR_AT[1]) < 0.12) wantDoor = 1;
       const walking = w.pause <= 0 && w.inside <= 0;
       const bob = stride(r, w.phase, walking ? 1 : 0);
       r.root.position.set(fx, PLAZA_H + bob, fz);
