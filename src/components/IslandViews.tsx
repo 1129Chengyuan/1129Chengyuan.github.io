@@ -10,6 +10,7 @@ import { GfsIsland } from '../scene/dioramas/GfsIsland';
 import { SmallDbIsland } from '../scene/dioramas/SmallDbIsland';
 import { KalshiIsland } from '../scene/dioramas/KalshiIsland';
 import { GeorgiaTechIsland } from '../scene/dioramas/GeorgiaTechIsland';
+import { PokeballIsland } from '../scene/dioramas/PokeballIsland';
 
 /*
  * The islands on the page. Every tile has its own small canvas inside the
@@ -29,6 +30,7 @@ export const ISLANDS: Record<IslandId, ComponentType> = {
   gfs: GfsIsland,
   smalldb: SmallDbIsland,
   kalshi: KalshiIsland,
+  pokemon: PokeballIsland,
   gt: GeorgiaTechIsland,
 };
 

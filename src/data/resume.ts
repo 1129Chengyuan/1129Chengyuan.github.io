@@ -25,7 +25,7 @@ export interface ResumeLink {
 }
 
 export interface ResumeEntry {
-  id: 'capstone' | 'delta' | 'gfs' | 'smalldb' | 'kalshi' | 'gt';
+  id: 'capstone' | 'delta' | 'gfs' | 'smalldb' | 'kalshi' | 'pokemon' | 'gt';
   section: Section;
   /** Jump-bar label. */
   short: string;
@@ -173,6 +173,27 @@ export const RESUME: ResumeEntry[] = [
       { value: '1M+', label: 'trades / day' },
       { value: '175K+', label: 'active markets' },
     ],
+  },
+  {
+    id: 'pokemon',
+    section: 'projects',
+    short: 'Pokémon',
+    title: 'Pokémon Kanto Run',
+    role: 'Browser Game · JavaScript',
+    dates: 'Oct 2026',
+    tags: ['JavaScript', 'Canvas', 'GitHub Pages'],
+    bullets: [
+      'A roguelite through the first stretch of Pokémon FireRed, from Oak’s Lab to Brock: pick a starter, then a path across real routes, trainers, and towns.',
+      '**Real-time** battles on Gen 2 rules: moves run on cooldowns instead of PP, and attacks travel across the arena, so they can be dodged.',
+      'FireRed’s maps and battle interface are decoded in the browser from the raw files of the pret/pokefirered decompilation.',
+    ],
+    links: [
+      { label: 'Read case study', href: './projects/pokemon-run.html' },
+      { label: 'Play the game', href: 'https://1129chengyuan.github.io/pokemon-battle-royale/run.html' },
+    ],
+    island: 'Grassy route with a capture ball',
+    label: 'Pokémon Kanto Run',
+    blurb: 'Browser Roguelite · JavaScript',
   },
   {
     id: 'gt',

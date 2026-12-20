@@ -92,7 +92,7 @@ var PROJECTS = [
     desc:'A roguelite through the start of Pokémon FireRed, from Oak’s Lab to Brock, played in the browser. Pick a path across real routes and towns; every fight is a real-time battle where attacks travel and can be dodged.',
     stats:[['BATTLES','real-time'],['STATUS','playable']], pos:{x:165,y:-10}, gh:null,
     play:'https://1129chengyuan.github.io/pokemon-battle-royale/run.html',
-    started:'2026-10', topic:'games',
+    started:'2026-10', topic:'games', island:'pokemon',
     tags:['JavaScript','Canvas','GitHub Pages'],
     skills:['JavaScript'],
     roadmap:'carry the run past Brock into the next stretch of Kanto' }

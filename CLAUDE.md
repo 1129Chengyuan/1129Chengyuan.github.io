@@ -30,7 +30,7 @@ read-more links, the footer. **100% procedural** islands (three.js geometry
 their text only.
 
 - `src/data/resume.ts` — **`RESUME`** (ordered: Capstone, Delta, GFS,
-  SmallDB, Kalshi, Georgia Tech) and **`PROFILE`**. Per entry: `id` picks its
+  SmallDB, Kalshi, Pokémon, Georgia Tech) and **`PROFILE`**. Per entry: `id` picks its
   island; `label` + `blurb` are its tile's title and subtitle (Georgia Tech's
   tile uses `title`); `title`, `role`, `dates` are its list row; in the
   focus card, `metrics` (or `focus`, for roles not started) head it, then
@@ -61,7 +61,8 @@ their text only.
   (recessed in a real trim frame), `GableRoof`, `Deck`, `Sign`,
   `BoxInstances`. y = 0 is the top of the island cap; `FRONT` (the +x/+z
   diagonal) faces the default camera.
-- `src/scene/dioramas/` — one island per entry.
+- `src/scene/dioramas/` — one island per entry. Stills of some of them are
+  the case-study pictures (`public/assets/islands/*.png`).
 - `src/scene/textures.ts` — cached textures: signs, runway, brick, clock
   dial, paving, glow.
 - `src/hero/` + `hero.html` — an earlier standalone diorama (Kalshi
