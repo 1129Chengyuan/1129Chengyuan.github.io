@@ -354,32 +354,26 @@ function markDeadLinks(){
 
 /* ---------------- project tab switcher (shared) ---------------- */
 function tab(btn,id){
-  btn.parentElement.querySelectorAll('button').forEach(function(b){b.classList.remove('active');});
-  btn.classList.add('active');
+  btn.parentElement.querySelectorAll('button').forEach(function(b){ b.setAttribute('aria-selected', String(b===btn)); });
   document.querySelectorAll('.pane').forEach(function(p){p.classList.remove('on');});
   var pane = document.getElementById('pane-'+id); if(pane) pane.classList.add('on');
 }
 
 /* ---------------- project page meta (roadmap + timeline) ---------------- */
-/* fills #p-roadmap and #p-timeline from PROJECTS so dates/plans live in one
+/* fills #p-roadmap, #p-timeline and #p-art (the island) from PROJECTS so dates/plans live in one
    place, never typed into the project HTML twice. */
 function renderProjectMeta(){
   var p = currentProject();
   if(!p) return;
   var rm = $('#p-roadmap');
   if(rm){
-    rm.classList.add('roadmap');
-    if(p.status!=='done') rm.classList.add('wip');
     var next = p.roadmap.replace(/^next:\s*/,'');
-    rm.innerHTML = '<span>'+next.charAt(0).toUpperCase()+next.slice(1)+'.</span>';
+    rm.innerHTML = '<p>'+next.charAt(0).toUpperCase()+next.slice(1)+'.</p>';
   }
   var tl = $('#p-timeline');
-  if(tl){
-    tl.classList.add('timeline-strip');
-    tl.innerHTML = '<span class="node">started '+p.started+'</span>'+
-      '<span class="bar'+(p.status==='done'?'':' wip')+'"></span>'+
-      '<span class="node">'+(p.status==='done'?'shipped':'in progress')+'</span>';
-  }
+  if(tl) tl.textContent = 'Started '+monthYear(p.started)+' · '+(p.status==='done' ? 'Shipped' : 'In progress');
+  var art = $('#p-art');
+  if(art && p.island) art.innerHTML = '<img src="'+R+'assets/islands/'+p.island+'.png" alt="" width="440" height="300">';
 }
 
 document.addEventListener('DOMContentLoaded', function(){

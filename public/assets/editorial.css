@@ -1,5 +1,5 @@
 /* ============================================================
-   editorial.css — the About and Case studies pages, in the home
+   editorial.css — About, Case studies and each write-up, in the home
    page's editorial style: centred serif hero, mono kickers between
    hairline rules, unboxed text, tonal pills. Loaded after
    site.css; everything is scoped under body.editorial.
@@ -12,7 +12,7 @@ body.editorial{
 }
 .editorial a{text-decoration:none;}
 .editorial :focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:12px;}
-.editorial svg{width:1em;height:1em;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;}
+.editorial:not(.writeup) svg{width:1em;height:1em;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;}
 .editorial main{flex:1;width:100%;max-width:896px;margin:0 auto;padding:24px 32px;display:flex;flex-direction:column;gap:32px;}
 .editorial .label,.editorial .kicker,.editorial dt,.editorial .when,.editorial .tags span{font-family:var(--mono);font-size:12px;line-height:16px;letter-spacing:.8px;font-weight:500;}
 
@@ -55,6 +55,49 @@ body.editorial{
 .editorial .study .go{display:flex;flex-wrap:wrap;gap:16px;}
 .editorial .study .go a{display:inline-flex;align-items:center;gap:4px;font-size:13px;line-height:18px;font-weight:500;color:var(--accent);}
 .editorial .study .go a:hover{text-decoration:underline;text-underline-offset:3px;}
+
+/* one case study (projects/<name>.html, body.writeup): the hero with its
+   island, a pill switch between panes, then ruled sections of prose */
+.writeup{
+  --bg:#f4efe6; --bg2:#fbf8f2; --bg3:var(--container); --fg:var(--ink); --fg2:var(--ink2); --fg3:#6e6a61;
+  --line:var(--outline); --line2:#c4bbae; --green:var(--accent); --green-dim:#b7b2f0; --project:var(--accent); --amber:#b0751c;
+}
+.writeup .hero-art{height:200px;}
+.writeup .hero-art img{display:block;width:auto;height:100%;max-width:100%;object-fit:contain;}
+.writeup main > .switch{align-self:center;margin-top:0;}
+.writeup .pane.on{display:flex;flex-direction:column;gap:32px;}
+.writeup .pane.dfx.on:not(#pane-ov),.writeup #pane-arch.on,.writeup #pane-code.on{display:block;}
+.writeup .pane.dfx > :not(.cs):not(.diagram){max-width:672px;margin-left:auto;margin-right:auto;}
+.writeup .cs{gap:16px;}
+.writeup .cs > h2{display:flex;align-items:center;gap:24px;margin-bottom:8px;font-family:var(--mono);font-size:12px;line-height:16px;font-weight:500;letter-spacing:1.2px;text-transform:uppercase;color:var(--ink2);}
+.writeup .cs > h2::before,.writeup .cs > h2::after{content:"";flex:1;height:1px;background:var(--outline);}
+.writeup .cs > :not(h2){width:100%;max-width:672px;margin:0 auto;}
+.writeup .cs p{font-size:16px;line-height:26px;text-wrap:pretty;}
+.writeup .cs p.tech{font-size:14px;line-height:23px;color:var(--ink2);}
+.writeup .cs p.tech b{color:var(--ink);font-weight:600;}
+.writeup .cs p.results-note{font-size:13px;line-height:20px;color:var(--fg3);}
+.writeup .results{display:grid;grid-template-columns:1fr 1fr;gap:24px 32px;}
+.writeup .results > div{display:flex;flex-direction:column;gap:4px;}
+.writeup .results b{font-family:var(--display);font-size:26px;line-height:30px;font-weight:600;letter-spacing:-.2px;color:var(--ink);}
+.writeup .results > div > span{color:var(--ink2);}
+.writeup .cs .tags{justify-content:center;}
+.writeup .tags span{border:0;}
+.writeup .cs .links{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;}
+.writeup .links + .results-note{text-align:center;}
+.writeup .btn{padding:6px 16px;border:0;background:var(--container);color:var(--ink);font-size:14px;line-height:20px;font-weight:500;}
+.writeup .btn:hover{background:var(--container-high);}
+.writeup .btn.primary{background:var(--primary);color:#fff;}
+.writeup .btn.primary:hover{background:#2d3142;}
+.writeup .btn.disabled{opacity:1;background:var(--container);color:var(--fg3);}
+.writeup .wip-banner{max-width:672px;margin:0 auto;text-align:center;color:var(--ink2);text-wrap:pretty;}
+.writeup .side-label{font-size:12px;letter-spacing:1.2px;color:var(--ink2);}
+.writeup p.lede{line-height:26px;}
+.writeup .hero p{text-wrap:balance;}
+.writeup .pane p a{color:var(--accent);}
+.writeup .pane p a:hover{text-decoration:underline;text-underline-offset:3px;}
+.writeup .note + pre.code{margin-top:14px;}
+.writeup .dfx pre code,.writeup .dfx .flow code{padding:0;border:0;background:none;}
+.writeup .dfx td:last-child{white-space:normal;color:var(--ink2);}
 
 /* about: background */
 .editorial .background{display:grid;grid-template-columns:7fr 5fr;gap:32px;align-items:start;}
@@ -104,7 +147,20 @@ body.editorial{
   .editorial .hero h1{font-size:32px;line-height:38px;letter-spacing:-.25px;}
   .editorial #timeline .row{flex-direction:column;gap:8px;}
   .editorial #stack{grid-template-columns:1fr;}
+  .writeup .hero-art{height:160px;}
+  .writeup main > .switch{border-radius:20px;}
+  .writeup .results{grid-template-columns:1fr;gap:16px;}
+  .writeup .cs > h2{gap:16px;}
 }
 @media (prefers-reduced-motion:reduce){
   .editorial .study .art img,.editorial .more svg{transition:none;}
+}
+
+/* touch: tabs and buttons take a 44px-tall tap; an invisible ::after makes up what the pill doesn't draw */
+@media (max-width:639px),(pointer:coarse){
+  .editorial .switch{row-gap:8px;}
+  .editorial .switch button{position:relative;padding:9px 16px;}
+  .editorial .study .go a,.writeup .btn,.writeup .arch-toggle button{position:relative;}
+  .editorial .switch button::after,.editorial .study .go a::after,.writeup .btn::after,.writeup .arch-toggle button::after{content:"";position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%);}
+  .writeup .cs .links{row-gap:12px;}
 }

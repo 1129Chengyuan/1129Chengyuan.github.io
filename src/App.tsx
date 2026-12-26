@@ -16,7 +16,7 @@ import { PROFILE, RESUME, SECTION_LABEL, type ResumeEntry, type Section } from '
  * live 3D model over its title, subtitle and a short rule. The list view
  * swaps the islands for plain rows. Clicking an island or a row zooms in: the
  * sections give way to its detail card on the left and the island, large and
- * slowly turning (drag to turn it), on the right; Back or Esc returns to the
+ * slowly turning (drag to turn it, scroll to zoom), on the right; Back or Esc returns to the
  * tile. Then three read-more links and the footer.
  */
 
@@ -300,7 +300,7 @@ function Focus({ e, webgl, onBack }: { e: ResumeEntry; webgl: boolean; onBack: (
         )}
       </aside>
       {webgl && (
-        <div className="focus-3d" title="Drag to turn">
+        <div className="focus-3d" title="Drag to turn, scroll to zoom">
           <Suspense fallback={null}>
             <FocusCanvas id={e.id} />
           </Suspense>

@@ -41,7 +41,7 @@ their posters.
   ruled caption per section; 3 / 2 / 1 per row, one column on phones), list
   view (inline rows), read-more row, footer. Clicking a tile or row zooms
   in: the sections give way to the focus view (detail card left, the island
-  large and turning right; stacked on phones); `← Back to overview` or Esc
+  large and turning right; stacked on phones, with Back above the island); `← Back to overview` or Esc
   returns to that tile. Spacing is fluid (`--pad`, `--gap`, `--gap-sm` and
   the tile height are `clamp()`s on the window width).
 - `src/components/IslandViews.tsx` — the 3D. Each tile's `IslandTile` is
@@ -70,7 +70,7 @@ their posters.
   in and out as they turn (`FollowFit`), so a long island fills it side-on. Idle bob; hover
   lifts and grows it. The focus view has its own canvas (`FocusCanvas`)
   where the island turns slowly and can be dragged round (drei
-  `OrbitControls`: no zoom or pan). Daylight studio lights (local
+  `OrbitControls`, no pan) and zoomed by scrolling over it (`WheelZoom`). Daylight studio lights (local
   light panels, not drei's CDN presets) and a soft contact shadow.
 - `src/scene/islandHelpers.tsx` — the shared low-poly language: `rim` +
   `prismGeometry`/`Prism` (irregular faceted solids, wedges, rings with
@@ -136,7 +136,10 @@ serif hero, mono labels between hairlines, unboxed text. Case studies are
 one article per `PROJECTS` entry with its island snapshot
 (`assets/islands/<island>.png`: stills of the home page's 3D islands;
 re-render them if an island changes) and topic filter pills (`TOPICS`,
-each project's `topic`). About's timeline is `UPCOMING` (accepted roles not
+each project's `topic`). Each write-up (`projects/<name>.html`, `body.editorial
+writeup`) has the same look: a hero with its island (`#p-art`) and dates
+(`#p-timeline`), both filled from `PROJECTS`, a pill switch between panes, then
+ruled sections of prose. About's timeline is `UPCOMING` (accepted roles not
 started; kept out of `ROLES` so the ontology is unchanged), then `ROLES`,
 then education; its Core stack is `SKILLS`.
 

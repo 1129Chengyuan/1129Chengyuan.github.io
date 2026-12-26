@@ -12,29 +12,27 @@
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Bipedal Robot Control on GPU — Cheng-Yuan Li">
 <meta name="twitter:description" content="Converted a bipedal robot's Model Predictive Control from C++ to PyTorch for batched GPU execution, scaling from 120 to 4,000+ simultaneous simulations.">
-<meta name="theme-color" content="#f7f7f4">
+<meta name="theme-color" content="#f4efe6">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Crimson+Pro:wght@500;600&family=Commissioner:wght@400;500;600&family=Spline+Sans+Mono:wght@500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../assets/chrome.css?v=20261221">
-<link rel="stylesheet" href="../assets/site.css?v=20261221">
+<link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@500;600&family=Commissioner:wght@400;500;600&family=Spline+Sans+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/chrome.css?v=20261226">
+<link rel="stylesheet" href="../assets/site.css?v=20261226">
+<link rel="stylesheet" href="../assets/editorial.css?v=20261226">
 <script>window.SITE_ROOT="../";window.SITE_PAGE="hector-mpc";</script>
 </head>
-<body>
+<body class="editorial writeup">
 
 <main>
 
-<div style="display:flex;align-items:center;gap:15px;margin-bottom:6px;">
-  <div class="ico lg" aria-hidden="true">&#9878;</div>
-  <div>
-    <h1>Bipedal Robot Control on GPU</h1>
-    <div style="font-size:12px;color:var(--green);">robotics simulation &middot; C++ &rarr; PyTorch &middot; Georgia Tech LIDAR, Dec 2024 &ndash; May 2025</div>
-  </div>
-</div>
+<section class="hero">
+  <span class="kicker" id="p-timeline"></span>
+  <div class="hero-art" id="p-art"></div>
+  <h1>Bipedal Robot Control on GPU</h1>
+  <p>robotics simulation &middot; C++ &rarr; PyTorch &middot; Georgia Tech LIDAR, Dec 2024 &ndash; May 2025</p>
+</section>
 
-<div id="p-timeline"></div>
-
-<div id="pane-ov" class="pane on" style="margin-top:28px;">
+<div id="pane-ov" class="pane on">
   <section class="cs">
     <h2>Problem</h2>
     <p>HECTOR is a bipedal robot studied in Georgia Tech&rsquo;s Laboratory for Intelligent Decision and Autonomous Robots. Its controller (Model Predictive Control, which plans the robot&rsquo;s next movements by solving a small optimization problem many times a second) was written in C++ for the CPU, which capped the lab at about 120 simulations running at once.</p>
@@ -75,6 +73,6 @@
 
 </main>
 
-<script src="../assets/site.js?v=20261221"></script>
+<script src="../assets/site.js?v=20261226"></script>
 </body>
 </html>

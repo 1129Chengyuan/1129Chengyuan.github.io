@@ -125,7 +125,7 @@ svg { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; str
 
 .panel { align-self: start; background: #fbf8f2; border: 1px solid rgba(31, 36, 45, 0.08); border-radius: 12px; padding: clamp(18px, 2vw, 28px) clamp(20px, 2.2vw, 32px) clamp(22px, 2.4vw, 32px); box-shadow: 0 12px 32px rgba(31, 36, 45, 0.07); animation: panel-in 450ms cubic-bezier(0.2, 0.7, 0.2, 1); }
 @keyframes panel-in { from { opacity: 0; transform: translateY(8px); } }
-.panel .back { border-radius: 8px; padding: 5px 12px; font-size: 13px; color: var(--ink2); background: var(--container); margin-bottom: 18px; transition: background var(--fast), color var(--fast); }
+.panel .back { position: relative; border-radius: 8px; padding: 5px 12px; font-size: 13px; color: var(--ink2); background: var(--container); margin-bottom: 18px; transition: background var(--fast), color var(--fast); }
 .panel .back:hover { background: var(--container-high); color: var(--ink); }
 .panel .cat { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 500; letter-spacing: 1.4px; text-transform: uppercase; color: #6e6a61; }
 .dot { width: 6px; height: 6px; border-radius: 50%; }
@@ -152,7 +152,10 @@ svg { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; str
 
 /* phones */
 @media (max-width: 859px) {
-  .focus { grid-template-columns: 1fr; min-height: 0; }
+  /* Back sits above the island, not in the card below it (so the card only fades: a transform would carry Back with it) */
+  .focus { grid-template-columns: 1fr; min-height: 0; position: relative; padding-top: 44px; }
+  .panel { animation-name: zoom-in; }
+  .panel .back { position: absolute; top: 0; left: 0; z-index: 1; margin: 0; padding: 8px 14px; }
   .focus-3d { order: -1; min-height: 0; height: clamp(260px, 60vw, 420px); }
 }
 @media (max-width: 767px) {
@@ -171,4 +174,12 @@ svg { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; str
 @media (prefers-reduced-motion: reduce) {
   .focus, .focus-3d, .panel { animation: none; }
   .tile .rule, .more svg { transition: none; }
+}
+
+/* touch: every control takes a 44px-tall tap; an invisible ::after makes up what the pill doesn't draw */
+@media (max-width: 639px), (pointer: coarse) {
+  .switch button { position: relative; padding: 9px 16px; }
+  .site-head nav .pill, .site-foot a, .panel .actions a { position: relative; }
+  .site-head nav .pill::after, .switch button::after, .site-foot a::after, .panel .back::after, .panel .actions a::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+  .panel .actions { row-gap: 12px; }
 }

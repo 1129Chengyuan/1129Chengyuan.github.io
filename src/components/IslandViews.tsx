@@ -165,6 +165,7 @@ function useFit(target: RefObject<Group | null>, margin: number, turns = 1, tigh
     if (!f) return;
     if (!fit) setFit(f);
     const { center, radius, points } = f;
+    camera.clearViewOffset(); // framed unzoomed; WheelZoom puts its crop back on the next frame
     const aspect = size.width / Math.max(1, size.height);
     const vHalf = (camera.fov * Math.PI) / 360;
     const hHalf = Math.atan(Math.tan(vHalf) * aspect);
@@ -377,6 +378,7 @@ function DrawerIsland({ id }: { id: IslandId }) {
       </group>
       {fit && <Shadow y={fit.bottom - 0.12} r={Math.min(fit.radius, 2.4)} />}
       {fit && <Controls target={fit.center} />}
+      {fit && <WheelZoom />}
       {fit && tight && <FollowFit fit={fit} />}
     </>
   );
@@ -399,10 +401,12 @@ function FollowFit({ fit }: { fit: Fit }) {
   useFrame(({ camera }, dt) => {
     const cam = camera as PerspCam;
     cam.updateMatrixWorld();
+    // measured without the projection matrix, which carries the scroll zoom
+    const tanV = Math.tan((cam.fov * Math.PI) / 360);
     let ext = 0;
     for (const q of fit.points) {
-      p.copy(q).project(cam);
-      ext = Math.max(ext, Math.abs(p.y) / FOCUS_FILL_Y, Math.abs(p.x) / FOCUS_FILL_X);
+      p.copy(q).applyMatrix4(cam.matrixWorldInverse);
+      ext = Math.max(ext, Math.abs(p.y / p.z) / tanV / FOCUS_FILL_Y, Math.abs(p.x / p.z) / (tanV * cam.aspect) / FOCUS_FILL_X);
     }
     if (!ext) return;
     off.copy(cam.position).sub(fit.center);
@@ -417,7 +421,67 @@ function FollowFit({ fit }: { fit: Fit }) {
   return null;
 }
 
-/* drag to turn: no zoom or pan (so page scrolling and pinch stay the page's), a slow turn when idle */
+/**
+ * Scroll over the focused island to zoom in on the point under the mouse (1x
+ * to MAX_ZOOM), eased, by drawing a smaller window of the camera's view; the
+ * idle turn waits while zoomed in. The page keeps the scroll when the island
+ * is already zoomed right out, when the scroll is sideways, and when it was
+ * already scrolling as the island came under the mouse.
+ */
+const MAX_ZOOM = 5;
+
+function WheelZoom() {
+  const el = useThree((s) => s.gl.domElement);
+  // the window onto the view, in fractions of it: where it goes, and where it is now
+  const to = useRef({ x: 0, y: 0, w: 1 });
+  const at = useRef({ x: 0, y: 0, w: 1 });
+  useEffect(() => {
+    let pageAt = -Infinity;
+    let zoomAt = -Infinity;
+    const onPage = (ev: WheelEvent) => {
+      if (!ev.defaultPrevented) pageAt = ev.timeStamp;
+    };
+    const onWheel = (ev: WheelEvent) => {
+      const pinch = ev.ctrlKey;
+      if (!pinch && (Math.abs(ev.deltaX) > Math.abs(ev.deltaY) || ev.timeStamp - pageAt < 150)) return;
+      const t = to.current;
+      const px = Math.min(120, Math.max(-120, ev.deltaY * (ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 400 : 1)));
+      let w = Math.min(1, Math.max(1 / MAX_ZOOM, t.w * Math.exp(px * (pinch ? 0.01 : 0.002))));
+      if (w > 0.999) w = 1;
+      if (w === 1 && t.w === 1 && !pinch && ev.timeStamp - zoomAt > 200) return;
+      ev.preventDefault();
+      zoomAt = ev.timeStamp;
+      const r = el.getBoundingClientRect();
+      const slide = (v: number, f: number) => Math.min(1 - w, Math.max(0, v + f * (t.w - w)));
+      to.current = { x: slide(t.x, (ev.clientX - r.left) / r.width), y: slide(t.y, (ev.clientY - r.top) / r.height), w };
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('wheel', onPage, { passive: true });
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      window.removeEventListener('wheel', onPage);
+    };
+  }, [el]);
+  useFrame(({ camera, size, controls }, dt) => {
+    const cam = camera as PerspCam;
+    const a = at.current;
+    const t = to.current;
+    const k = 1 - Math.exp(-12 * Math.min(dt, 0.1));
+    a.x += (t.x - a.x) * k;
+    a.y += (t.y - a.y) * k;
+    a.w += (t.w - a.w) * k;
+    if (t.w === 1 && a.w > 0.999) {
+      at.current = { x: 0, y: 0, w: 1 };
+      if (cam.view?.enabled) cam.clearViewOffset();
+    } else {
+      cam.setViewOffset(size.width, size.height, a.x * size.width, a.y * size.height, a.w * size.width, a.w * size.height);
+    }
+    if (controls) (controls as unknown as { autoRotate: boolean }).autoRotate = t.w === 1;
+  });
+  return null;
+}
+
+/* drag to turn, a slow turn when idle; zoom is WheelZoom's, and no pan */
 function Controls({ target }: { target: Vector3 }) {
   return (
     <OrbitControls
@@ -436,7 +500,7 @@ function Controls({ target }: { target: Vector3 }) {
   );
 }
 
-/** The focused island, large, in its own canvas: it turns slowly and can be dragged round. */
+/** The focused island, large, in its own canvas: it turns slowly, can be dragged round, and zooms on scroll. */
 export function FocusCanvas({ id, children }: { id: IslandId; children?: ReactNode }) {
   return (
     <Canvas className="focus-canvas" shadows="percentage" dpr={FOCUS_DPR} gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }} camera={{ fov: FOV }}>

@@ -25,12 +25,12 @@
 .site-foot a:hover{color:#4b41e1;}
 
 /* case-study navigation */
-.crumb{display:inline-block;font-size:13.5px;color:#5b605d;text-decoration:none;margin-bottom:18px;}
-.crumb:hover{color:#1f2321;}
-.pager{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:56px;padding-top:24px;border-top:1px solid rgba(31,35,33,.12);}
-.pager a{display:block;text-decoration:none;color:#1f2321;background:#fff;border:1px solid rgba(31,35,33,.14);border-radius:12px;padding:14px 16px;}
-.pager a:hover{border-color:#1f2321;}
-.pager a small{display:block;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10.5px;color:#949894;letter-spacing:.6px;margin-bottom:3px;}
+.crumb{align-self:flex-start;font-size:13px;line-height:18px;font-weight:500;color:#4b4641;text-decoration:none;transition:color 150ms ease-out;}
+.crumb:hover{color:#4b41e1;}
+.pager{display:grid;grid-template-columns:1fr 1fr;gap:32px;padding-top:24px;border-top:1px solid #d5cec3;}
+.pager a{display:flex;flex-direction:column;gap:4px;padding:4px 0;text-decoration:none;color:#1f1b17;font-size:16px;line-height:22px;font-weight:600;transition:color 150ms ease-out;}
+.pager a:hover{color:#4b41e1;}
+.pager a small{font-family:'Spline Sans Mono',ui-monospace,monospace;font-size:12px;line-height:16px;font-weight:500;color:#4b4641;letter-spacing:.8px;}
 .pager a.next{text-align:right;grid-column:2;}
 
 @media (max-width:639px){
@@ -49,3 +49,9 @@
 .site-banner button{position:absolute;right:12px;top:50%;transform:translateY(-50%);width:28px;height:28px;border:0;border-radius:50%;
   background:transparent;color:inherit;font:inherit;font-size:19px;line-height:1;cursor:pointer;opacity:.7;}
 .site-banner button:hover{opacity:1;background:rgba(247,247,244,.12);}
+
+/* touch: header, footer and back links take a 44px-tall tap (an invisible ::after around the text) */
+@media (max-width:639px),(pointer:coarse){
+  .site-head nav a,.site-foot a,.crumb{position:relative;}
+  .site-head nav a::after,.site-foot a::after,.crumb::after{content:"";position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%);}
+}

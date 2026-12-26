@@ -12,22 +12,23 @@
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="BigQuery Cost Optimizer — Cheng-Yuan Li">
 <meta name="twitter:description" content="An automated Google Cloud service that picks the cheaper BigQuery billing mode for each table and opens a pull request to switch it, saving $50K+ a year.">
-<meta name="theme-color" content="#f7f7f4">
+<meta name="theme-color" content="#f4efe6">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Crimson+Pro:wght@500;600&family=Commissioner:wght@400;500;600&family=Spline+Sans+Mono:wght@500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../assets/chrome.css?v=20261221">
-<link rel="stylesheet" href="../assets/site.css?v=20261221">
+<link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@500;600&family=Commissioner:wght@400;500;600&family=Spline+Sans+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/chrome.css?v=20261226">
+<link rel="stylesheet" href="../assets/site.css?v=20261226">
+<link rel="stylesheet" href="../assets/editorial.css?v=20261226">
 <script>window.SITE_ROOT="../";window.SITE_PAGE="dataform-slots";</script>
 <style>
 /* page-local additions — prefixed to avoid collisions with site.css */
-.dfx{--dfx-accent:var(--green,#5df29a);--dfx-warn:var(--red,#ff6b6b);--dfx-line:rgba(31,35,33,.10);--dfx-panel:rgba(31,35,33,.03)}
+.dfx{--dfx-accent:var(--accent);--dfx-warn:var(--amber);--dfx-line:rgba(31,35,33,.10);--dfx-panel:rgba(31,35,33,.03)}
 .dfx h3{font-size:13px;letter-spacing:.14em;text-transform:uppercase;margin:34px 0 12px;opacity:.65;font-weight:500}
 .dfx h3:first-child{margin-top:0}
 .dfx h4{font-size:13px;margin:22px 0 8px;font-weight:700}
 .dfx p{line-height:1.7;margin:0 0 12px}
 .dfx pre{background:var(--dfx-panel);border:1px solid var(--dfx-line);border-left:2px solid var(--dfx-accent);border-radius:5px;padding:14px 16px;overflow-x:auto;font-size:12px;line-height:1.65;margin:12px 0 18px}
-.dfx pre code{font-family:"JetBrains Mono",ui-monospace,monospace;white-space:pre}
+.dfx pre code{font-family:var(--mono);white-space:pre}
 .dfx code.inl{background:var(--dfx-panel);border:1px solid var(--dfx-line);border-radius:3px;padding:1px 5px;font-size:.92em}
 .dfx table{width:100%;border-collapse:collapse;font-size:12px;margin:10px 0 20px;display:block;overflow-x:auto}
 .dfx th{text-align:left;font-weight:500;letter-spacing:.1em;text-transform:uppercase;font-size:10px;opacity:.55;padding:8px 12px 8px 0;border-bottom:1px solid var(--dfx-line);white-space:nowrap}
@@ -38,7 +39,7 @@
 .dfx .steps{list-style:none;counter-reset:s;padding:0;margin:0 0 8px}
 .dfx .steps li{counter-increment:s;position:relative;padding:0 0 16px 40px;border-left:1px solid var(--dfx-line);margin:0 0 0 9px}
 .dfx .steps li:last-child{border-left-color:transparent}
-.dfx .steps li::before{content:counter(s,decimal-leading-zero);position:absolute;left:-9px;top:0;width:19px;height:19px;border-radius:50%;background:var(--bg,#050505);border:1px solid var(--dfx-line);font-size:9px;display:flex;align-items:center;justify-content:center;opacity:.7}
+.dfx .steps li::before{content:counter(s,decimal-leading-zero);position:absolute;left:-9px;top:0;width:19px;height:19px;border-radius:50%;background:var(--bg);border:1px solid var(--dfx-line);font-size:9px;display:flex;align-items:center;justify-content:center;opacity:.7}
 .dfx .steps b{display:block;margin-bottom:3px}
 .dfx .steps span{font-size:12px;opacity:.72;line-height:1.6;display:block}
 .dfx .flow{font-size:11.5px;line-height:1.55;white-space:pre;overflow-x:auto;border:1px solid var(--dfx-line);border-radius:5px;padding:16px;background:var(--dfx-panel);margin:14px 0 20px}
@@ -49,48 +50,45 @@
 .dfx .split{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 @media(max-width:720px){.dfx .split{grid-template-columns:1fr}}
 /* headline savings figure */
-.dfx .hero{border:1px solid var(--dfx-line);border-left:2px solid var(--dfx-accent);border-radius:6px;background:linear-gradient(100deg,rgba(93,242,154,.07),rgba(93,242,154,0) 62%);padding:24px 26px;margin:28px 0 6px;display:flex;align-items:baseline;gap:20px;flex-wrap:wrap}
+.dfx .hero{border:1px solid var(--dfx-line);border-left:2px solid var(--dfx-accent);border-radius:6px;background:linear-gradient(100deg,rgba(75,65,225,.07),rgba(75,65,225,0) 62%);padding:24px 26px;margin:28px 0 6px;display:flex;align-items:baseline;gap:20px;flex-wrap:wrap}
 .dfx .hero .n{font-size:58px;line-height:.95;font-weight:700;color:var(--dfx-accent);letter-spacing:-.03em}
 .dfx .hero .l{font-size:13px;letter-spacing:.17em;text-transform:uppercase;opacity:.8}
 .dfx .hero .s{flex-basis:100%;font-size:12px;opacity:.62;line-height:1.65;margin-top:6px}
 @media(max-width:600px){.dfx .hero .n{font-size:42px}}
 /* pipeline diagram */
 .dfx .diagram{border:1px solid var(--dfx-line);border-radius:6px;background:var(--dfx-panel);padding:20px 18px;margin:6px 0 24px;overflow-x:auto}
-.dfx .diagram svg{width:100%;height:auto;min-width:820px;display:block;font-family:"JetBrains Mono",ui-monospace,monospace}
+.dfx .diagram svg{width:100%;height:auto;min-width:820px;display:block;font-family:var(--mono)}
 .dg-b{fill:none;stroke:rgba(31,35,33,.15);stroke-width:1.5}
-.dg-b.on{stroke:var(--green,#5df29a)}
+.dg-b.on{stroke:var(--accent)}
 .dg-b.hi{stroke:#b0751c}
-.dg-t{fill:#1f2321;font-size:17px;font-weight:500}
-.dg-t.on{fill:var(--green,#5df29a)}
+.dg-t{fill:#1f1b17;font-size:17px;font-weight:500}
+.dg-t.on{fill:var(--accent)}
 .dg-t.hi{fill:#b0751c}
-.dg-s{fill:rgba(31,35,33,.44);font-size:12px}
-.dg-e{stroke:var(--green,#5df29a);stroke-width:1.6;fill:none}
+.dg-s{fill:#6e6a61;font-size:12px}
+.dg-e{stroke:var(--accent);stroke-width:1.6;fill:none}
 .dg-d{stroke:rgba(31,35,33,.22);stroke-width:1.2;stroke-dasharray:4 5;fill:none}
-.dg-l{fill:rgba(31,35,33,.46);font-size:12.5px}
-.dg-cap{fill:rgba(31,35,33,.38);font-size:12.5px}
+.dg-l{fill:#6e6a61;font-size:12.5px}
+.dg-cap{fill:#6e6a61;font-size:12.5px}
 </style>
 </head>
-<body>
+<body class="editorial writeup">
 
 <main>
 
-<div style="display:flex;align-items:center;gap:15px;margin-bottom:6px;">
-  <div class="ico lg" aria-hidden="true">&#9673;</div>
-  <div>
-    <h1>BigQuery Cost Optimizer</h1>
-    <div style="font-size:12px;color:var(--green,#5df29a);">cloud cost automation &middot; Python on Google Cloud &middot; built at Gordon Food Service, May &ndash; Aug 2026</div>
-  </div>
-</div>
+<section class="hero">
+  <span class="kicker" id="p-timeline"></span>
+  <div class="hero-art" id="p-art"></div>
+  <h1>BigQuery Cost Optimizer</h1>
+  <p>cloud cost automation &middot; Python on Google Cloud &middot; built at Gordon Food Service, May &ndash; Aug 2026</p>
+</section>
 
-<div id="p-timeline"></div>
-
-<div class="tabs" role="tablist">
-  <button class="active" role="tab" onclick="tab(this,'ov')">case study</button>
-  <button role="tab" onclick="tab(this,'arch')">architecture</button>
-  <button role="tab" onclick="tab(this,'code')">code</button>
-  <button role="tab" onclick="tab(this,'mod')">modules</button>
-  <button role="tab" onclick="tab(this,'infra')">infra</button>
-  <button role="tab" onclick="tab(this,'road')">roadmap</button>
+<div class="switch" role="tablist" aria-label="Case study sections">
+  <button type="button" role="tab" aria-selected="true" onclick="tab(this,'ov')">Case study</button>
+  <button type="button" role="tab" aria-selected="false" onclick="tab(this,'arch')">Architecture</button>
+  <button type="button" role="tab" aria-selected="false" onclick="tab(this,'code')">Code</button>
+  <button type="button" role="tab" aria-selected="false" onclick="tab(this,'mod')">Modules</button>
+  <button type="button" role="tab" aria-selected="false" onclick="tab(this,'infra')">Infra</button>
+  <button type="button" role="tab" aria-selected="false" onclick="tab(this,'road')">Roadmap</button>
 </div>
 
 <!-- ============================== OVERVIEW ============================== -->
@@ -147,7 +145,7 @@
   <svg viewBox="0 0 1400 790" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pipeline diagram: main, create_mapping_table, pull_table, then per repository clone, find_file, _find_blocks, process_sqlx_contents, diff, commit and push, pull request">
     <defs>
       <marker id="dgah" markerWidth="9" markerHeight="9" refX="8.5" refY="4.5" orient="auto">
-        <path d="M0 0 L9 4.5 L0 9 z" fill="var(--green,#5df29a)"/>
+        <path d="M0 0 L9 4.5 L0 9 z" fill="var(--accent)"/>
       </marker>
     </defs>
 
@@ -429,7 +427,7 @@ for i in range(brace_start, len(raw_content)):
       <tr><td>roles/cloudscheduler.jobRunner</td><td>Allow the scheduler trigger to invoke the job.</td></tr>
     </tbody>
   </table>
-  <div class="note" style="border-left-color:var(--green,#5df29a);">The Bitbucket token is the sharpest edge in this system: it can push to production repositories. It lives only in Secret Manager, is read at runtime, and is scrubbed from subprocess stderr before any log line is emitted.</div>
+  <div class="note" style="border-left-color:var(--accent);">The Bitbucket token is the sharpest edge in this system: it can push to production repositories. It lives only in Secret Manager, is read at runtime, and is scrubbed from subprocess stderr before any log line is emitted.</div>
 </div>
 
 <!-- =============================== ROADMAP ============================== -->
@@ -462,6 +460,6 @@ for i in range(brace_start, len(raw_content)):
 
 </main>
 
-<script src="../assets/site.js?v=20261221"></script>
+<script src="../assets/site.js?v=20261226"></script>
 </body>
 </html>
